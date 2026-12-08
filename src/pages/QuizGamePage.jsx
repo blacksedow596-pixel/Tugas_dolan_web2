@@ -4,8 +4,8 @@ import { GAME_TEMPLATES } from '../data/questionsData'
 
 const ANSWER_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
-export default function QuizGamePage({ quizId, questions, onBack }) {
-  const template = GAME_TEMPLATES.find((item) => item.id === quizId)
+export default function QuizGamePage({ quizId, questions, quizzes = GAME_TEMPLATES, onBack }) {
+  const template = quizzes.find((item) => item.id === quizId)
   const quizQuestions = questions.filter((question) => question.quizId === quizId)
   const [currentIndex, setCurrentIndex] = useState(0)
   const [selectedKey, setSelectedKey] = useState(null)
@@ -14,14 +14,20 @@ export default function QuizGamePage({ quizId, questions, onBack }) {
 
   const question = quizQuestions[currentIndex]
   const options = Object.entries(question?.opsi || {})
+  const isShortAnswer = question?.tipe === 'Isian singkat'
+  const canSubmit = selectedKey !== null && (!isShortAnswer || selectedKey.trim().length > 0)
   const progress = quizQuestions.length
     ? Math.round((currentIndex / quizQuestions.length) * 100)
     : 0
 
   const handleNextQuestion = () => {
-    if (!question || selectedKey === null) return
+    if (!question || !canSubmit) return
 
-    const nextScore = selectedKey === question.kunci ? score + 100 : score
+    const isCorrect = isShortAnswer
+      ? selectedKey.trim().toLocaleLowerCase() ===
+        String(question.opsi?.[question.kunci] || '').trim().toLocaleLowerCase()
+      : selectedKey === question.kunci
+    const nextScore = isCorrect ? score + 100 : score
     setScore(nextScore)
     if (currentIndex === quizQuestions.length - 1) {
       setFinished(true)
@@ -79,26 +85,39 @@ export default function QuizGamePage({ quizId, questions, onBack }) {
               <span>PERTANYAAN</span>
               <h1>{question.teks}</h1>
             </article>
-            <div className="student-quiz-options">
-              {options.map(([key, answer], index) => (
-                <button
-                  className={`student-quiz-option student-quiz-option-${index % 4}${selectedKey === key ? ' is-selected' : ''}`}
-                  key={key}
-                  type="button"
-                  aria-pressed={selectedKey === key}
-                  onClick={() => setSelectedKey(key)}
-                >
-                  <span>{ANSWER_LETTERS[index] || index + 1}</span>
-                  <strong>{answer}</strong>
-                </button>
-              ))}
-            </div>
+            {isShortAnswer ? (
+              <div className="field-group">
+                <label className="field-label" htmlFor="student-short-answer">Jawaban kamu</label>
+                <input
+                  id="student-short-answer"
+                  className="field-input"
+                  value={selectedKey || ''}
+                  onChange={(event) => setSelectedKey(event.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+            ) : (
+              <div className="student-quiz-options">
+                {options.map(([key, answer], index) => (
+                  <button
+                    className={`student-quiz-option student-quiz-option-${index % 4}${selectedKey === key ? ' is-selected' : ''}`}
+                    key={key}
+                    type="button"
+                    aria-pressed={selectedKey === key}
+                    onClick={() => setSelectedKey(key)}
+                  >
+                    <span>{ANSWER_LETTERS[index] || index + 1}</span>
+                    <strong>{answer}</strong>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="student-quiz-actions">
-              <span>{selectedKey === null ? 'Pilih satu jawaban untuk melanjutkan.' : 'Jawaban dipilih.'}</span>
+              <span>{!canSubmit ? 'Isi jawaban untuk melanjutkan.' : 'Jawaban siap dikirim.'}</span>
               <button
                 className="btn-primary-blue"
                 type="button"
-                disabled={selectedKey === null}
+                disabled={!canSubmit}
                 onClick={handleNextQuestion}
               >
                 {currentIndex === quizQuestions.length - 1 ? 'Lihat hasil' : 'Soal berikutnya'}

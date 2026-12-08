@@ -588,10 +588,9 @@ export const INITIAL_QUESTIONS = [
 ]
 
 export const CLASS_ROSTER = [
-  { id: 'c1', nama: 'XI IPA 2', siswa: 34, avgSkor: 86, sesiSelesai: 14, wali: 'Bu Ratna Sari' },
-  { id: 'c2', nama: 'XI IPA 1', siswa: 32, avgSkor: 89, sesiSelesai: 16, wali: 'Pak Hendra' },
-  { id: 'c3', nama: 'X IPA 1', siswa: 36, avgSkor: 81, sesiSelesai: 11, wali: 'Bu Dewi Lestari' },
-  { id: 'c4', nama: 'X IPA 3', siswa: 35, avgSkor: 78, sesiSelesai: 9, wali: 'Pak Bagus' },
+  { id: 'c1', nama: 'XI IPA 2', kode: 'KLS-7Q2' },
+  { id: 'c2', nama: 'XI IPA 1', kode: 'KLS-4M8' },
+  { id: 'c3', nama: 'X IPA 1', kode: 'KLS-9T5' },
 ]
 
 export const STUDENT_LEADERBOARD = [

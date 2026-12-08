@@ -9,7 +9,6 @@ import {
   BookOpen,
 } from 'lucide-react'
 import {
-  GAME_TEMPLATES,
   MAPEL_OPTIONS,
   BAB_OPTIONS,
   TIPE_OPTIONS,
@@ -36,9 +35,21 @@ const EMPTY_FORM = {
   pembahasan: 'S10 = 10/2 × (2 + 2 + 9 × 2) = 5 × 22 = 110.',
 }
 
+function getAnswerConfig(tipe) {
+  if (tipe === 'Benar / Salah') {
+    return { opsi: { A: 'Benar', B: 'Salah' }, kunci: 'A' }
+  }
+  if (tipe === 'Isian singkat') {
+    return { opsi: { A: '' }, kunci: 'A' }
+  }
+  return { opsi: { A: '', B: '', C: '', D: '' }, kunci: 'A' }
+}
+
 export default function TambahSoalPage({
   questions,
+  quizzes,
   defaultQuizId,
+  defaultDuration = 30,
   onAddQuestion,
   onDeleteQuestion,
   onBack,
@@ -46,9 +57,10 @@ export default function TambahSoalPage({
 }) {
   const [form, setForm] = useState({
     ...EMPTY_FORM,
-    quizId: defaultQuizId || 'speed-clash',
+    durasi: defaultDuration,
+    quizId: defaultQuizId || quizzes[0]?.id || '',
   })
-  const [filterQuiz, setFilterQuiz] = useState(defaultQuizId || 'all')
+  const [filterQuiz, setFilterQuiz] = useState(defaultQuizId || (quizzes[0]?.id ?? 'all'))
   const [searchTerm, setSearchTerm] = useState('')
 
   useEffect(() => {
@@ -65,13 +77,18 @@ export default function TambahSoalPage({
     }))
   }
 
+  const handleTypeChange = (tipe) => {
+    setForm((prev) => ({ ...prev, tipe, ...getAnswerConfig(tipe) }))
+  }
+
   const handleReset = () => {
     setForm({
       ...EMPTY_FORM,
+      durasi: defaultDuration,
       quizId: form.quizId,
+      tipe: form.tipe,
       teks: '',
-      opsi: { A: '', B: '', C: '', D: '' },
-      kunci: 'A',
+      ...getAnswerConfig(form.tipe),
       pembahasan: '',
     })
   }
@@ -81,6 +98,7 @@ export default function TambahSoalPage({
       ...prev,
       mapel: 'Matematika',
       bab: 'Bab 3 · Barisan dan deret',
+      tipe: 'Pilihan ganda',
       bloom: 'C4 · Menganalisis',
       kesulitan: 'Sedang',
       durasi: 35,
@@ -103,9 +121,19 @@ export default function TambahSoalPage({
       onNotify('Teks soal tidak boleh kosong.')
       return
     }
-    const emptyOpt = ['A', 'B', 'C', 'D'].find((k) => !form.opsi[k].trim())
-    if (emptyOpt) {
-      onNotify(`Opsi ${emptyOpt} masih kosong, lengkapi semua opsi jawaban.`)
+    if (!quizzes.some((quiz) => quiz.id === form.quizId)) {
+      onNotify('Pilih kuis yang tersedia sebelum menyimpan soal.')
+      return
+    }
+    if (form.tipe === 'Pilihan ganda') {
+      const emptyOpt = ['A', 'B', 'C', 'D'].find((key) => !form.opsi[key].trim())
+      if (emptyOpt) {
+        onNotify(`Opsi ${emptyOpt} masih kosong, lengkapi semua opsi jawaban.`)
+        return
+      }
+    }
+    if (form.tipe === 'Isian singkat' && !form.opsi.A.trim()) {
+      onNotify('Jawaban benar wajib diisi.')
       return
     }
 
@@ -121,8 +149,7 @@ export default function TambahSoalPage({
     setForm((prev) => ({
       ...prev,
       teks: '',
-      opsi: { A: '', B: '', C: '', D: '' },
-      kunci: 'A',
+      ...getAnswerConfig(prev.tipe),
       pembahasan: '',
     }))
   }
@@ -203,7 +230,7 @@ export default function TambahSoalPage({
                 <select
                   className="field-select"
                   value={form.tipe}
-                  onChange={(e) => setForm({ ...form, tipe: e.target.value })}
+                  onChange={(e) => handleTypeChange(e.target.value)}
                 >
                   {TIPE_OPTIONS.map((t) => (
                     <option key={t} value={t}>
@@ -265,7 +292,7 @@ export default function TambahSoalPage({
                 value={form.quizId}
                 onChange={(e) => setForm({ ...form, quizId: e.target.value })}
               >
-                {GAME_TEMPLATES.map((tpl) => (
+                {quizzes.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
                     {tpl.name} ({questions.filter((q) => q.quizId === tpl.id).length} soal saat ini)
                   </option>
@@ -290,40 +317,56 @@ export default function TambahSoalPage({
 
             <div style={{ marginBottom: 16 }}>
               <label className="field-label" style={{ display: 'block', marginBottom: 10 }}>
-                Opsi jawaban — pilih satu sebagai kunci
+                {form.tipe === 'Isian singkat'
+                  ? 'Jawaban benar'
+                  : form.tipe === 'Benar / Salah'
+                    ? 'Pilih jawaban yang benar'
+                    : 'Opsi jawaban — pilih satu sebagai kunci'}
               </label>
-              {['A', 'B', 'C', 'D'].map((key) => {
-                const isSelected = form.kunci === key
-                return (
-                  <div key={key} className="option-row">
-                    <div
-                      className="option-radio-btn"
-                      onClick={() => setForm({ ...form, kunci: key })}
-                      role="radio"
-                      aria-checked={isSelected}
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          setForm({ ...form, kunci: key })
-                        }
-                      }}
-                    >
-                      <span className={`option-radio-dot ${isSelected ? 'selected' : ''}`} />
-                      <span className={`option-letter ${isSelected ? 'selected' : ''}`}>
-                        {key}
-                      </span>
+              {form.tipe === 'Isian singkat' ? (
+                <input
+                  type="text"
+                  className="field-input"
+                  aria-label="Jawaban benar"
+                  placeholder="Tulis jawaban yang benar"
+                  value={form.opsi.A}
+                  onChange={(e) => handleOptionChange('A', e.target.value)}
+                />
+              ) : (
+                Object.entries(form.opsi).map(([key, answer]) => {
+                  const isSelected = form.kunci === key
+                  return (
+                    <div key={key} className="option-row">
+                      <div
+                        className="option-radio-btn"
+                        onClick={() => setForm((prev) => ({ ...prev, kunci: key }))}
+                        role="radio"
+                        aria-checked={isSelected}
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            setForm((prev) => ({ ...prev, kunci: key }))
+                          }
+                        }}
+                      >
+                        <span className={`option-radio-dot ${isSelected ? 'selected' : ''}`} />
+                        <span className={`option-letter ${isSelected ? 'selected' : ''}`}>
+                          {key}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        className="field-input"
+                        placeholder={form.tipe === 'Benar / Salah' ? answer : `Jawaban opsi ${key}`}
+                        value={answer}
+                        disabled={form.tipe === 'Benar / Salah'}
+                        onChange={(e) => handleOptionChange(key, e.target.value)}
+                      />
                     </div>
-                    <input
-                      type="text"
-                      className="field-input"
-                      placeholder={`Jawaban opsi ${key}`}
-                      value={form.opsi[key]}
-                      onChange={(e) => handleOptionChange(key, e.target.value)}
-                    />
-                  </div>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
 
             <div className="field-group" style={{ marginBottom: 18 }}>
@@ -373,7 +416,7 @@ export default function TambahSoalPage({
               >
                 Semua ({questions.length})
               </button>
-              {GAME_TEMPLATES.map((tpl) => (
+              {quizzes.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
@@ -409,7 +452,7 @@ export default function TambahSoalPage({
 
           <div className="question-bank-scroll">
             {filteredQuestions.map((q, index) => {
-              const tpl = GAME_TEMPLATES.find((t) => t.id === q.quizId)
+              const tpl = quizzes.find((t) => t.id === q.quizId)
               return (
                 <article key={q.id} className="bank-q-item">
                   <div
@@ -453,12 +496,12 @@ export default function TambahSoalPage({
                   </div>
 
                   <div className="bank-q-options">
-                    {['A', 'B', 'C', 'D'].map((opt) => (
+                    {Object.entries(q.opsi || {}).map(([opt, answer]) => (
                       <div
                         key={opt}
                         className={`bank-q-opt ${q.kunci === opt ? 'correct' : ''}`}
                       >
-                        <strong>{opt}.</strong> {q.opsi[opt]}{' '}
+                        {q.tipe !== 'Isian singkat' && <strong>{opt}.</strong>} {answer}{' '}
                         {q.kunci === opt && (
                           <CheckCircle2
                             size={12}

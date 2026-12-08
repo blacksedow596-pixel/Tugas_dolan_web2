@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import {
   ArrowLeft,
   LogOut,
@@ -27,10 +27,14 @@ function generatePairCode() {
 
 export default function SmartBoardView({
   questions,
+  quizzes = GAME_TEMPLATES,
+  preferences = {},
   initialScreen = 'host',
   sessionConfig,
   onSelectSession,
   onExitToTeacher,
+  onSessionFinished,
+  onSessionStarted,
 }) {
   const [screen, setScreen] = useState(initialScreen) // 'login' | 'beranda' | 'host'
   const [teacherName, setTeacherName] = useState('Bu Ratna Sari')
@@ -57,15 +61,47 @@ export default function SmartBoardView({
   }
 
   // Host View state
-  const activeSession = sessionConfig || {
-    kelas: KELAS_OPTIONS[activeKelasIdx],
-    bab: GAME_TEMPLATES[0].chapterDefault,
-    template: GAME_TEMPLATES[0],
-    mode: 'latihan',
-    questions: questions.filter((q) => q.quizId === 'speed-clash'),
-  }
+  const fallbackTemplate = quizzes[0] || GAME_TEMPLATES[0]
+  const activeSession = useMemo(
+    () => sessionConfig || {
+      kelas: KELAS_OPTIONS[activeKelasIdx],
+      bab: fallbackTemplate.chapterDefault,
+      template: fallbackTemplate,
+      mode: preferences.defaultMode || 'latihan',
+      questions: questions.filter((q) => q.quizId === fallbackTemplate.id),
+    },
+    [sessionConfig, activeKelasIdx, fallbackTemplate, questions, preferences.defaultMode],
+  )
 
-  const quizQuestions = activeSession.questions || []
+  const quizQuestions = useMemo(() => {
+    const activeQuestions = activeSession.questions || []
+    return activeQuestions.map((question) => {
+      const questionWithDuration = {
+        ...question,
+        durasi: question.durasi || preferences.defaultDuration || 20,
+      }
+      if (!preferences.shuffleAnswers) return questionWithDuration
+      const options = Object.entries(question.opsi || {})
+      if (options.length < 2 || question.tipe === 'Isian singkat') return questionWithDuration
+
+      const shuffled = [...options]
+      for (let index = shuffled.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1))
+        const currentOption = shuffled[index]
+        shuffled[index] = shuffled[swapIndex]
+        shuffled[swapIndex] = currentOption
+      }
+
+      const randomizedOptions = {}
+      let randomizedKey = question.kunci
+      shuffled.forEach(([originalKey, answer], index) => {
+        const nextKey = String.fromCharCode(65 + index)
+        randomizedOptions[nextKey] = answer
+        if (originalKey === question.kunci) randomizedKey = nextKey
+      })
+      return { ...questionWithDuration, opsi: randomizedOptions, kunci: randomizedKey }
+    })
+  }, [activeSession.questions, preferences.defaultDuration, preferences.shuffleAnswers])
   const [currentIdx, setCurrentIdx] = useState(0)
   const [timeLeft, setTimeLeft] = useState(quizQuestions[0]?.durasi || 20)
   const [answeredStudents, setAnsweredStudents] = useState(18)
@@ -131,7 +167,7 @@ export default function SmartBoardView({
       kelas: KELAS_OPTIONS[activeKelasIdx],
       bab: tpl.chapterDefault,
       template: tpl,
-      mode: tpl.id === 'territory-grid' ? 'arena' : 'latihan',
+      mode: preferences.defaultMode || 'latihan',
       questions: qs,
     })
     navigateToScreen('host')
@@ -140,6 +176,7 @@ export default function SmartBoardView({
   const handleNextQuestion = () => {
     if (currentIdx + 1 >= quizQuestions.length) {
       setFinished(true)
+      onSessionFinished?.()
       return
     }
     const nextIdx = currentIdx + 1
@@ -159,12 +196,26 @@ export default function SmartBoardView({
     setCurrentIdx(0)
     setRevealed(false)
     setFinished(false)
+    onSessionStarted?.()
     setTimeLeft(quizQuestions[0]?.durasi || 20)
     setAnsweredStudents(18)
     setLeaderboard(INITIAL_LEADERBOARD)
   }
 
   const activeKelas = KELAS_OPTIONS[activeKelasIdx]
+  const playAnswerSound = () => {
+    if (!preferences.soundEffects || !window.AudioContext) return
+    const audioContext = new window.AudioContext()
+    const oscillator = audioContext.createOscillator()
+    const volume = audioContext.createGain()
+    oscillator.frequency.value = 660
+    volume.gain.value = 0.06
+    oscillator.connect(volume)
+    volume.connect(audioContext.destination)
+    oscillator.start()
+    oscillator.stop(audioContext.currentTime + 0.12)
+    oscillator.onended = () => audioContext.close()
+  }
 
   return (
     <div className="sb-fullscreen">
@@ -172,8 +223,8 @@ export default function SmartBoardView({
         {/* ================= SMARTBOARD TOP BAR ================= */}
         <header className="sb-topbar">
           <div className="sb-brand">
-            <div className="sb-brand-logo">A</div>
-            <span className="sb-brand-name">ASALink Arena</span>
+            <div className="sb-brand-logo">D</div>
+            <span className="sb-brand-name">Dolan Arena</span>
             <span className="sb-brand-meta">
               {screen === 'login' && `SmartBoard · Ruang ${activeKelas}`}
               {screen === 'beranda' && `${teacherName} · Matematika`}
@@ -273,7 +324,7 @@ export default function SmartBoardView({
                   Sesi siap dimainkan
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {GAME_TEMPLATES.map((tpl) => {
+                  {quizzes.map((tpl) => {
                     const count = questions.filter((q) => q.quizId === tpl.id).length
                     return (
                       <div key={tpl.id} className="sb-session-row">
@@ -439,36 +490,48 @@ export default function SmartBoardView({
                       maxWidth: '54ch',
                     }}
                   >
-                    <strong>Kunci {currentQ.kunci}:</strong> {currentQ.pembahasan}
+                    <strong>
+                      {currentQ.tipe === 'Isian singkat'
+                        ? 'Jawaban benar:'
+                        : `Kunci ${currentQ.kunci}:`}
+                    </strong>{' '}
+                    {currentQ.tipe === 'Isian singkat' && `${currentQ.opsi[currentQ.kunci]} · `}
+                    {preferences.showExplanation && currentQ.pembahasan}
                   </div>
                 )}
               </div>
 
               <div className="sb-options-grid">
-                {[
-                  { key: 'A', cls: 'sb-opt-a' },
-                  { key: 'B', cls: 'sb-opt-b' },
-                  { key: 'C', cls: 'sb-opt-c' },
-                  { key: 'D', cls: 'sb-opt-d' },
-                ].map(({ key, cls }) => {
-                  const isCorrect = key === currentQ.kunci
-                  const extraClass = revealed
-                    ? isCorrect
-                      ? 'is-revealed-correct'
-                      : 'is-dimmed'
-                    : ''
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      className={`sb-option-tile ${cls} ${extraClass}`}
-                      onClick={() => setRevealed(true)}
-                    >
-                      <span className="sb-opt-letter">{key}</span>
-                      <span style={{ overflowWrap: 'anywhere' }}>{currentQ.opsi[key]}</span>
-                    </button>
-                  )
-                })}
+                {currentQ.tipe === 'Isian singkat' ? (
+                  <div className="sb-option-tile" style={{ gridColumn: '1 / -1' }}>
+                    Isian singkat · siswa menuliskan jawaban pada perangkat masing-masing.
+                  </div>
+                ) : (
+                  Object.entries(currentQ.opsi || {}).map(([key, answer], index) => {
+                    const classNames = ['sb-opt-a', 'sb-opt-b', 'sb-opt-c', 'sb-opt-d']
+                    const isCorrect = key === currentQ.kunci
+                    const extraClass = revealed
+                      ? isCorrect
+                        ? 'is-revealed-correct'
+                        : 'is-dimmed'
+                      : ''
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`sb-option-tile ${classNames[index % classNames.length]} ${extraClass}`}
+                        onClick={() => {
+                          if (revealed) return
+                          setRevealed(true)
+                          playAnswerSound()
+                        }}
+                      >
+                        <span className="sb-opt-letter">{key}</span>
+                        <span style={{ overflowWrap: 'anywhere' }}>{answer}</span>
+                      </button>
+                    )
+                  })
+                )}
               </div>
             </div>
 

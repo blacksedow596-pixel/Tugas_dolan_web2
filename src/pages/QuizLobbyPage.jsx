@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowRight, Gamepad2, Play } from 'lucide-react'
 import { GAME_TEMPLATES } from '../data/questionsData'
 
-export default function QuizLobbyPage({ questions, onStartQuiz }) {
+export default function QuizLobbyPage({ questions, quizzes = GAME_TEMPLATES, onStartQuiz }) {
   return (
     <div className="page-container student-quiz-page">
       <div className="student-quiz-header">
@@ -13,12 +13,12 @@ export default function QuizLobbyPage({ questions, onStartQuiz }) {
         </div>
         <div className="student-quiz-count">
           <Gamepad2 size={17} />
-          {GAME_TEMPLATES.length} kuis tersedia
+          {quizzes.length} kuis tersedia
         </div>
       </div>
 
       <div className="student-quiz-list">
-        {GAME_TEMPLATES.map((template, index) => {
+        {quizzes.map((template, index) => {
           const count = questions.filter((question) => question.quizId === template.id).length
           return (
             <article className="student-quiz-card" key={template.id}>

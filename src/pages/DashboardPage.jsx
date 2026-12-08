@@ -4,36 +4,30 @@ import {
   CheckCircle2,
   Star,
   BookMarked,
-  Bell,
-  AlertCircle,
-  Monitor,
-  Play,
   Plus,
   ChevronDown,
   ChevronUp,
   Layers,
   Sparkles,
+  Pencil,
+  Trash2,
 } from 'lucide-react'
-import { GAME_TEMPLATES } from '../data/questionsData'
 
 export default function DashboardPage({
   questions,
+  quizzes,
   onNavigate,
   onSelectQuizForSession,
-  onQuickPlayQuiz,
   onAddQuestionForQuiz,
+  onEditQuiz,
+  onDeleteQuiz,
 }) {
-  // Secara default tampilkan pratinjau soal di setiap kuis, bisa expand semua 10+ soal
+  // Tampilkan pratinjau soal tiap kuis; daftar lengkap bisa dibuka sesuai kebutuhan.
   const [expandedQuiz, setExpandedQuiz] = useState({
     'speed-clash': false,
     'territory-grid': false,
     'coin-wager': false,
   })
-  const [acceptedCollabs, setAcceptedCollabs] = useState({
-    gm: false,
-    gp: false,
-  })
-
   const totalSoal = questions.length
   const reviewedCount = questions.filter((q) => q.reviewed).length
   const hotsCount = questions.filter((q) =>
@@ -48,7 +42,7 @@ export default function DashboardPage({
   }
 
   return (
-    <div className="dashboard-grid">
+    <div className="dashboard-grid bank-dashboard-grid">
       {/* ================= CENTER COLUMN ================= */}
       <div className="dashboard-center">
         {/* HERO CARD */}
@@ -60,16 +54,16 @@ export default function DashboardPage({
             </div>
             <h1 className="hero-title">Ubah bab jadi arena kelas</h1>
             <p className="hero-subtitle">
-              Kelola {totalSoal} soal interaktif across 3 template kuis game. Setiap kuis
-              berisi 10+ soal siap tampil ke SmartBoard.
+            Kelola {totalSoal} soal interaktif dalam {quizzes.length} kuis game. Tambah dan
+            susun soal untuk dimainkan di kelas.
             </p>
             <div className="hero-actions">
               <button
                 type="button"
                 className="btn-primary-blue"
-                onClick={() => onNavigate('buat-sesi')}
+                onClick={() => onNavigate('buat-kuis')}
               >
-                <span>Buat sesi game</span>
+                <span>Buat kuis baru</span>
                 <span className="hero-circle-arrow">
                   <ArrowRight size={14} />
                 </span>
@@ -162,7 +156,7 @@ export default function DashboardPage({
             <div>
               <h2 className="section-title">Kuis & Soal Game</h2>
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Setiap template game memiliki 10+ soal aktif yang bisa langsung dimainkan atau diedit.
+                Kelola kuis, tambah soal, dan siapkan permainan untuk kelas.
               </span>
             </div>
             <button
@@ -176,7 +170,7 @@ export default function DashboardPage({
           </div>
 
           <div className="quiz-card-list">
-            {GAME_TEMPLATES.map((tpl) => {
+            {quizzes.map((tpl) => {
               const quizQuestions = questions.filter((q) => q.quizId === tpl.id)
               const isExpanded = expandedQuiz[tpl.id]
               const visibleQuestions = isExpanded
@@ -214,10 +208,18 @@ export default function DashboardPage({
                       <button
                         type="button"
                         className="btn-outline"
-                        onClick={() => onQuickPlayQuiz(tpl.id)}
+                        onClick={() => onEditQuiz(tpl.id)}
                       >
-                        <Play size={14} />
-                        Main ({quizQuestions.length})
+                        <Pencil size={14} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={() => onDeleteQuiz(tpl.id)}
+                      >
+                        <Trash2 size={14} />
+                        Hapus
                       </button>
                       <button
                         type="button"
@@ -280,115 +282,16 @@ export default function DashboardPage({
                 </article>
               )
             })}
+            {quizzes.length === 0 && (
+              <div className="form-card">
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  Belum ada kuis. Buat kuis baru untuk mulai menambahkan soal.
+                </p>
+              </div>
+            )}
           </div>
         </section>
       </div>
-
-      {/* ================= RIGHT PANEL ================= */}
-      <aside className="dashboard-right">
-        {/* Notifikasi */}
-        <div className="side-panel-card">
-          <h3 className="side-panel-title">
-            <span>Notifikasi</span>
-            <span className="pill pill-pink">3 baru</span>
-          </h3>
-          <div className="notif-list">
-            <div className="notif-item">
-              <div className="notif-icon blue" style={{ background: 'var(--deep-blue-100)', color: 'var(--deep-blue-800)' }}>
-                <CheckCircle2 size={17} />
-              </div>
-              <div>
-                <div className="notif-title">Sesi selesai</div>
-                <div className="notif-sub">Speed Clash · XI IPA 2 (12 soal)</div>
-              </div>
-            </div>
-
-            <div className="notif-item pink-tint">
-              <div className="notif-icon" style={{ background: 'var(--pink-100)', color: 'var(--pink-600)' }}>
-                <AlertCircle size={17} />
-              </div>
-              <div>
-                <div className="notif-title">
-                  {totalSoal - reviewedCount} soal perlu review
-                </div>
-                <div className="notif-sub">Hasil import bank soal Bab 2 & 3</div>
-              </div>
-            </div>
-
-            <div className="notif-item">
-              <div className="notif-icon" style={{ background: 'var(--deep-blue-900)', color: 'var(--white)' }}>
-                <Monitor size={17} />
-              </div>
-              <div>
-                <div className="notif-title">SmartBoard terhubung</div>
-                <div className="notif-sub">Ruang 10 IPA 1 · Siap tampil</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Tips hari ini */}
-        <div className="side-panel-card">
-          <h3 className="side-panel-title">
-            <span>Tips hari ini</span>
-            <Bell size={15} color="var(--pink-500)" />
-          </h3>
-          <div className="tips-box">
-            <div className="tips-play">
-              <Play size={18} fill="currentColor" />
-            </div>
-            <div>
-              <div className="tips-title">Campur level Bloom</div>
-              <div className="tips-desc">
-                Sisipkan soal C1–C2 di awal kuis 10+ soal agar siswa percaya diri menjawab cepat sebelum masuk soal HOTS.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Ajakan berbagi soal */}
-        <div className="side-panel-card">
-          <h3 className="side-panel-title">
-            <span>Ajakan berbagi soal</span>
-            <span className="pill pill-blue">MGMP</span>
-          </h3>
-          <div className="collab-list">
-            <div className="collab-item">
-              <div className="collab-avatar pink">GM</div>
-              <div className="collab-info">
-                <div className="collab-role">[Guru Matematika]</div>
-                <div className="collab-desc">Mengajak menyusun soal Bab 4: Peluang</div>
-              </div>
-              <button
-                type="button"
-                className={`collab-btn ${acceptedCollabs.gm ? 'accepted' : ''}`}
-                onClick={() =>
-                  setAcceptedCollabs((p) => ({ ...p, gm: !p.gm }))
-                }
-              >
-                {acceptedCollabs.gm ? 'Diterima' : 'Terima'}
-              </button>
-            </div>
-
-            <div className="collab-item">
-              <div className="collab-avatar blue">GF</div>
-              <div className="collab-info">
-                <div className="collab-role">[Guru Fisika]</div>
-                <div className="collab-desc">Mengajak menyusun soal Bab 2: Gerak</div>
-              </div>
-              <button
-                type="button"
-                className={`collab-btn ${acceptedCollabs.gp ? 'accepted' : ''}`}
-                onClick={() =>
-                  setAcceptedCollabs((p) => ({ ...p, gp: !p.gp }))
-                }
-              >
-                {acceptedCollabs.gp ? 'Diterima' : 'Terima'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </aside>
     </div>
   )
 }
