@@ -14,6 +14,7 @@ import laporanRoutes from './routes/laporan.routes.js'
 import mobileRoutes from './routes/mobile.routes.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { initRealtime } from './realtime/index.js'
+import { ensureDatabase } from '../database/migrate.js'
 
 dotenv.config()
 
@@ -46,6 +47,20 @@ const io = new Server(server, {
 initRealtime(io)
 
 const port = Number(process.env.PORT) || 3000
-server.listen(port, () => {
-  console.log(`DOLAN API siap di http://localhost:${port}`)
-})
+
+ensureDatabase()
+  .then((info) => {
+    console.log(
+      `Database "${info.dbName}" siap${info.seeded ? ' (otomatis terisi data awal seed.sql)' : ''}`,
+    )
+    server.listen(port, () => {
+      console.log(`DOLAN API siap di http://localhost:${port}`)
+    })
+  })
+  .catch((err) => {
+    console.error('Gagal koneksi ke MySQL:', err.message)
+    console.error('Pastikan MySQL (XAMPP) sudah menyala sebelum menjalankan API.')
+    server.listen(port, () => {
+      console.log(`DOLAN API berjalan di http://localhost:${port} (menunggu MySQL aktif)`)
+    })
+  })

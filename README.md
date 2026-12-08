@@ -6,38 +6,37 @@ Satu repositori untuk backend REST + Socket.io (`api/`), frontend React Guru & S
 
 ```text
 DOLAN1/
-├── api/     ← Express + MySQL + Socket.io + database/schema.sql & seed.sql
-├── web/     ← React + Vite + React Router (/guru/* dan /arena/*)
+├── api/     ← Express + MySQL + Socket.io + database/schema.sql, seed.sql, migrate.js
+├── web/     ← React + Vite + React Router (/login, /guru/*, /arena/*)
 └── docs/    ← API.md, EVENTS.md, dolan.postman_collection.json
 ```
 
-## Cara Menjalankan di Komputer Lokal
+## Cara Menjalankan di Komputer Lokal (Tanpa Ekspor/Impor SQL Manual)
 
-### 1. Siapkan Database MySQL (XAMPP / MySQL Server)
-```bash
-mysql -u root -p < api/database/schema.sql
-mysql -u root -p dolan < api/database/seed.sql
-```
+Pastikan **MySQL (XAMPP)** sudah menyala. Database `dolan`, 12 tabel, dan 34 soal contoh akan dibuat **otomatis** oleh script migrasi.
 
-### 2. Jalankan Backend API (Terminal 1)
+### 1. Jalankan Backend API + Auto Migrate (Terminal 1)
 ```bash
 cd api
 copy .env.example .env
 npm install
+npm run migrate
 npm run dev
 # Berjalan di http://localhost:3000
 ```
+*(Catatan: `npm run dev` juga otomatis mengecek & membuat database jika belum ada.)*
 
-### 3. Jalankan Frontend Web Guru & SmartBoard (Terminal 2)
+### 2. Jalankan Frontend Web Guru & SmartBoard (Terminal 2)
 ```bash
 cd web
 copy .env.example .env
 npm install
 npm run dev
+# Login Guru     : http://localhost:5173/login (ratna@asalink.sch.id / guru123)
 # Dashboard Guru : http://localhost:5173/guru/bank-soal
 # SmartBoard     : http://localhost:5173/arena
 ```
 
-## Tahap Integrasi (`PAKAI_DUMMY`)
-- Saat mengerjakan tampilan UI tanpa database aktif, biarkan `PAKAI_DUMMY = true` di `web/src/services/api.js`.
-- Setelah MySQL & `api/` aktif dan endpoint sudah dites lewat `docs/dolan.postman_collection.json`, ubah `PAKAI_DUMMY = false` agar frontend langsung terhubung ke Express + MySQL.
+## Mode Data (`PAKAI_DUMMY`)
+- `PAKAI_DUMMY = false` (default saat ini) di `web/src/services/api.js` terhubung langsung ke MySQL melalui `api/`.
+- Ubah ke `true` jika ingin menjalankan tampilan frontend saja secara offline tanpa MySQL.
