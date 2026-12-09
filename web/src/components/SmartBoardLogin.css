@@ -174,7 +174,7 @@
 
 .sb-login-field input:focus {
   border-color: var(--pink-400);
-  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.16);
+  box-shadow: 0 0 0 3px rgba(99, 89, 201, 0.16);
 }
 
 .sb-login-field input[aria-invalid='true'] {
@@ -212,7 +212,7 @@
 
 .sb-login-password-toggle:focus-visible,
 .sb-login-submit:focus-visible {
-  outline: 3px solid rgba(236, 72, 153, 0.35);
+  outline: 3px solid rgba(99, 89, 201, 0.35);
   outline-offset: 2px;
 }
 
