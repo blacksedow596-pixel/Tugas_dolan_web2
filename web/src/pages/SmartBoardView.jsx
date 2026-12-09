@@ -407,7 +407,7 @@ export default function SmartBoardView({
                         }}
                       >
                         <span style={{ fontWeight: 600 }}>{h.name}</span>
-                        <span style={{ color: 'var(--pink-200)' }}>{h.when}</span>
+                        <span style={{ color: 'var(--pink-600)' }}>{h.when}</span>
                       </div>
                     ))}
                   </div>

@@ -15,12 +15,12 @@ import {
 } from '../data/questionsData'
 
 const BLOOM_LEVELS = [
-  { id: 'C1', color: '#2365d8' },
-  { id: 'C2', color: '#4385f5' },
-  { id: 'C3', color: '#7ab3ff' },
-  { id: 'C4', color: '#ffb547' },
-  { id: 'C5', color: '#ff8b31' },
-  { id: 'C6', color: '#f06528' },
+  { id: 'C1', color: '#6359C9' },
+  { id: 'C2', color: '#8178D9' },
+  { id: 'C3', color: '#A59EE8' },
+  { id: 'C4', color: '#C7E3FA' },
+  { id: 'C5', color: '#B6A8EE' },
+  { id: 'C6', color: '#E5DFFC' },
 ]
 
 const DIFFICULTY_ORDER = { Sulit: 0, Sedang: 1, Mudah: 2 }

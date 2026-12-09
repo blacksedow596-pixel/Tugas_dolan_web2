@@ -483,7 +483,7 @@ export default function App() {
         <LoginPage onLoginSuccess={handleLoginSuccess} />
         {toast && (
           <div className="toast-banner" role="status">
-            <CheckCircle2 size={18} color="#ff4785" />
+            <CheckCircle2 size={18} color="#6359C9" />
             <span>{toast}</span>
           </div>
         )}
@@ -514,7 +514,7 @@ export default function App() {
         />
         {toast && (
           <div className="toast-banner" role="status">
-            <CheckCircle2 size={18} color="#ff4785" />
+            <CheckCircle2 size={18} color="#6359C9" />
             <span>{toast}</span>
           </div>
         )}
@@ -672,7 +672,7 @@ export default function App() {
 
       {toast && (
         <div className="toast-banner" role="status">
-          <CheckCircle2 size={18} color="#ff4785" />
+          <CheckCircle2 size={18} color="#6359C9" />
           <span>{toast}</span>
         </div>
       )}

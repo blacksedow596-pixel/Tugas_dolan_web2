@@ -38,7 +38,7 @@ export default function LoginPage({ onLoginSuccess }) {
         placeItems: 'center',
         padding: 20,
         background:
-          'radial-gradient(circle at top right, rgba(236, 72, 153, 0.14), transparent 36%), radial-gradient(circle at bottom left, rgba(19, 45, 122, 0.14), transparent 42%), var(--bg-canvas)',
+          'radial-gradient(circle at top right, rgba(99, 89, 201, 0.14), transparent 36%), radial-gradient(circle at bottom left, rgba(199, 227, 250, 0.42), transparent 42%), var(--bg-canvas)',
       }}
     >
       <div
