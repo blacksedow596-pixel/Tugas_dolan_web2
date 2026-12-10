@@ -1,5 +1,12 @@
 import pool from '../config/db.js'
 
+function normalizeTipe(tipe) {
+  const val = String(tipe || '').trim().toLowerCase()
+  if (val === 'bs' || val === 'benar_salah' || val === 'benar / salah') return 'bs'
+  if (val === 'isian' || val === 'isian singkat') return 'isian'
+  return 'pg'
+}
+
 export async function daftarSoal(guruId, kuisId) {
   const params = [guruId]
   let where = 'WHERE k.guru_id = ?'
@@ -32,7 +39,7 @@ export async function simpan({ kuisId, tipe, teks, bloom, kesulitan, durasiDetik
     await conn.beginTransaction()
     const [resSoal] = await conn.query(
       'INSERT INTO soal (kuis_id, tipe, teks, bloom, kesulitan, durasi_detik, pembahasan) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [kuisId, tipe || 'pilihan_ganda', teks, bloom || 'C3', kesulitan || 'sedang', durasiDetik || 30, pembahasan || ''],
+      [kuisId, normalizeTipe(tipe), teks, bloom || 'C3', kesulitan || 'sedang', durasiDetik || 30, pembahasan || ''],
     )
     const soalId = resSoal.insertId
 
@@ -65,7 +72,7 @@ export async function ubah(id, { tipe, teks, bloom, kesulitan, durasiDetik, pemb
     await conn.beginTransaction()
     await conn.query(
       'UPDATE soal SET tipe = ?, teks = ?, bloom = ?, kesulitan = ?, durasi_detik = ?, pembahasan = ? WHERE id = ?',
-      [tipe || 'pilihan_ganda', teks, bloom || 'C3', kesulitan || 'sedang', durasiDetik || 30, pembahasan || '', id],
+      [normalizeTipe(tipe), teks, bloom || 'C3', kesulitan || 'sedang', durasiDetik || 30, pembahasan || '', id],
     )
 
     if (Array.isArray(opsi)) {

@@ -32,6 +32,25 @@ export async function ensureDatabase({ forceSeed = false } = {}) {
     }
     await conn.query(schemaSql)
 
+    // Sinkronkan enum soal.tipe jika database lama masih memakai 'pilihan_ganda'/'benar_salah'
+    const [colRows] = await conn.query(
+      `SELECT COLUMN_TYPE
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'soal' AND COLUMN_NAME = 'tipe'`,
+      [dbName],
+    )
+    const columnType = colRows[0]?.COLUMN_TYPE || ''
+    if (columnType.includes('pilihan_ganda') || columnType.includes('benar_salah')) {
+      await conn.query(
+        `ALTER TABLE \`${dbName}\`.soal MODIFY COLUMN tipe ENUM('pilihan_ganda', 'benar_salah', 'pg', 'bs', 'isian') NOT NULL DEFAULT 'pg'`,
+      )
+      await conn.query(`UPDATE \`${dbName}\`.soal SET tipe = 'pg' WHERE tipe = 'pilihan_ganda'`)
+      await conn.query(`UPDATE \`${dbName}\`.soal SET tipe = 'bs' WHERE tipe = 'benar_salah'`)
+      await conn.query(
+        `ALTER TABLE \`${dbName}\`.soal MODIFY COLUMN tipe ENUM('pg', 'bs', 'isian') NOT NULL DEFAULT 'pg'`,
+      )
+    }
+
     const [rows] = await conn.query(`SELECT COUNT(*) AS total FROM \`${dbName}\`.guru`)
     const sudahAdaData = rows[0]?.total > 0
 

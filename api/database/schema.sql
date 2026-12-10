@@ -3,28 +3,28 @@ USE dolan;
 
 CREATE TABLE IF NOT EXISTS guru (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  nama VARCHAR(120) NOT NULL,
-  email VARCHAR(160) NOT NULL UNIQUE,
+  nama VARCHAR(100) NOT NULL,
+  email VARCHAR(120) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
-  mapel VARCHAR(80) DEFAULT 'Matematika',
-  sekolah VARCHAR(160) DEFAULT 'SMA Negeri 1 Nusantara',
+  mapel VARCHAR(60) DEFAULT 'Matematika',
+  sekolah VARCHAR(120) DEFAULT 'SMA Negeri 1 Nusantara',
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS kelas (
   id INT AUTO_INCREMENT PRIMARY KEY,
   guru_id INT NOT NULL,
-  nama VARCHAR(60) NOT NULL,
+  nama VARCHAR(40) NOT NULL,
   tahun_ajaran VARCHAR(20) NOT NULL DEFAULT '2026/2027',
-  kode_gabung VARCHAR(20) NOT NULL UNIQUE,
+  kode_gabung VARCHAR(10) NOT NULL UNIQUE,
   FOREIGN KEY (guru_id) REFERENCES guru(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS siswa (
   id INT AUTO_INCREMENT PRIMARY KEY,
   kelas_id INT NOT NULL,
-  nama VARCHAR(120) NOT NULL,
-  nis VARCHAR(40) NOT NULL,
+  nama VARCHAR(100) NOT NULL,
+  nis VARCHAR(20) NOT NULL,
   tim_default CHAR(1) NOT NULL DEFAULT 'A',
   login_terakhir DATETIME NULL,
   UNIQUE KEY uniq_kelas_nis (kelas_id, nis),
@@ -35,9 +35,9 @@ CREATE TABLE IF NOT EXISTS kuis (
   id INT AUTO_INCREMENT PRIMARY KEY,
   guru_id INT NOT NULL,
   judul VARCHAR(150) NOT NULL,
-  mapel VARCHAR(80) NOT NULL,
-  bab VARCHAR(120) NOT NULL,
-  kelas_sasaran VARCHAR(60) NOT NULL DEFAULT 'XI IPA 2',
+  mapel VARCHAR(60) NOT NULL,
+  bab VARCHAR(60) NOT NULL,
+  kelas_sasaran VARCHAR(10) NOT NULL DEFAULT 'XI IPA 2',
   status ENUM('draf', 'siap') NOT NULL DEFAULT 'siap',
   FOREIGN KEY (guru_id) REFERENCES guru(id) ON DELETE CASCADE
 );
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS kuis (
 CREATE TABLE IF NOT EXISTS soal (
   id INT AUTO_INCREMENT PRIMARY KEY,
   kuis_id INT NOT NULL,
-  tipe ENUM('pilihan_ganda', 'benar_salah', 'isian') NOT NULL DEFAULT 'pilihan_ganda',
+  tipe ENUM('pg', 'bs', 'isian') NOT NULL DEFAULT 'pg',
   teks TEXT NOT NULL,
   bloom ENUM('C1', 'C2', 'C3', 'C4', 'C5', 'C6') NOT NULL DEFAULT 'C3',
   kesulitan ENUM('mudah', 'sedang', 'sulit') NOT NULL DEFAULT 'sedang',
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS sesi (
   guru_id INT NOT NULL,
   kuis_id INT NOT NULL,
   kelas_id INT NOT NULL,
-  nama VARCHAR(150) NOT NULL,
+  nama VARCHAR(100) NOT NULL,
   template ENUM('speed_clash', 'rebut_sawah') NOT NULL DEFAULT 'speed_clash',
   mode ENUM('latihan', 'arena') NOT NULL DEFAULT 'latihan',
   kode_room CHAR(6) NOT NULL UNIQUE,
@@ -137,8 +137,8 @@ CREATE TABLE IF NOT EXISTS jawaban (
 CREATE TABLE IF NOT EXISTS smartboard (
   id INT AUTO_INCREMENT PRIMARY KEY,
   guru_id INT NOT NULL,
-  nama VARCHAR(120) NOT NULL,
-  kode_pairing VARCHAR(20) NOT NULL,
+  nama VARCHAR(80) NOT NULL,
+  kode_pairing VARCHAR(10) NOT NULL,
   terakhir_aktif DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (guru_id) REFERENCES guru(id) ON DELETE CASCADE
 );

@@ -71,17 +71,39 @@ export async function mulaiLatihan(siswaId, kuisId) {
   return { percobaanId: result.insertId, soal: soalRows }
 }
 
-export async function jawabLatihan({ percobaanId, siswaId, soalId, opsiId, yakin, waktuMs }) {
-  const [opsiRows] = await pool.query('SELECT is_kunci, huruf FROM opsi WHERE id = ? AND soal_id = ?', [
-    opsiId,
+export async function jawabLatihan({ percobaanId, siswaId, soalId, opsiId, isian, yakin, waktuMs }) {
+  const [soalRows] = await pool.query('SELECT id, kuis_id, tipe, pembahasan FROM soal WHERE id = ? LIMIT 1', [
     soalId,
   ])
-  if (!opsiRows[0]) return null
-  const benar = Boolean(opsiRows[0].is_kunci)
+  if (!soalRows[0]) return null
+  const soal = soalRows[0]
 
+  let benar = false
+  let savedOpsiId = null
+  let savedIsian = null
+
+  if (soal.tipe === 'isian' || (!opsiId && isian !== null && isian !== undefined)) {
+    savedIsian = String(isian ?? '').trim()
+    const [kunciRows] = await pool.query(
+      'SELECT teks FROM opsi WHERE soal_id = ? AND is_kunci = TRUE LIMIT 1',
+      [soalId],
+    )
+    const kunciTeks = String(kunciRows[0]?.teks || '').trim().toLowerCase()
+    benar = Boolean(kunciTeks && savedIsian.toLowerCase() === kunciTeks)
+  } else {
+    const [opsiRows] = await pool.query('SELECT id, is_kunci, huruf FROM opsi WHERE id = ? AND soal_id = ?', [
+      opsiId,
+      soalId,
+    ])
+    if (!opsiRows[0]) return null
+    savedOpsiId = opsiRows[0].id
+    benar = Boolean(opsiRows[0].is_kunci)
+  }
+
+  const validYakin = ['ragu', 'cukup', 'yakin'].includes(yakin) ? yakin : 'cukup'
   await pool.query(
-    'INSERT INTO jawaban (siswa_id, soal_id, opsi_id, latihan_id, benar, waktu_ms, yakin) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [siswaId, soalId, opsiId, percobaanId, benar, waktuMs || 0, yakin || 'cukup'],
+    'INSERT INTO jawaban (siswa_id, soal_id, opsi_id, latihan_id, isian, benar, waktu_ms, yakin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [siswaId, soalId, savedOpsiId, percobaanId, savedIsian, benar, Number(waktuMs) || 0, validYakin],
   )
 
   if (benar) {
@@ -91,11 +113,28 @@ export async function jawabLatihan({ percobaanId, siswaId, soalId, opsiId, yakin
     ])
   }
 
-  const [soalRows] = await pool.query('SELECT pembahasan FROM soal WHERE id = ?', [soalId])
-  return { benar, pembahasan: soalRows[0]?.pembahasan || '' }
+  const [[totalSoalRow]] = await pool.query('SELECT COUNT(*) AS total FROM soal WHERE kuis_id = ?', [
+    soal.kuis_id,
+  ])
+  const [[dijawabRow]] = await pool.query(
+    'SELECT COUNT(DISTINCT soal_id) AS total FROM jawaban WHERE latihan_id = ?',
+    [percobaanId],
+  )
+  if (totalSoalRow?.total > 0 && dijawabRow?.total >= totalSoalRow.total) {
+    await pool.query(
+      'UPDATE latihan SET selesai_at = COALESCE(selesai_at, NOW()) WHERE id = ? AND siswa_id = ?',
+      [percobaanId, siswaId],
+    )
+  }
+
+  return { benar, pembahasan: soal.pembahasan || '' }
 }
 
 export async function hasilLatihan(percobaanId, siswaId) {
+  await pool.query(
+    'UPDATE latihan SET selesai_at = COALESCE(selesai_at, NOW()) WHERE id = ? AND siswa_id = ?',
+    [percobaanId, siswaId],
+  )
   const [latihanRows] = await pool.query(
     'SELECT * FROM latihan WHERE id = ? AND siswa_id = ? LIMIT 1',
     [percobaanId, siswaId],

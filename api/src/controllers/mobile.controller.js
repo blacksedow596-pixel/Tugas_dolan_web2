@@ -76,19 +76,20 @@ export async function mulaiLatihan(req, res, next) {
 
 export async function jawabLatihan(req, res, next) {
   try {
-    const { soalId, opsiId, yakin, waktuMs } = req.body
-    if (!soalId || !opsiId) {
-      return res.status(400).json({ data: null, pesan: 'Soal dan pilihan jawaban wajib diisi' })
+    const { soalId, opsiId, isian, yakin, waktuMs } = req.body
+    if (!soalId || (!opsiId && (isian === undefined || isian === null || String(isian).trim() === ''))) {
+      return res.status(400).json({ data: null, pesan: 'Soal dan jawaban wajib diisi' })
     }
     const data = await Mobile.jawabLatihan({
       percobaanId: req.params.id,
       siswaId: req.siswa.id,
       soalId,
-      opsiId,
+      opsiId: opsiId || null,
+      isian: isian ?? null,
       yakin,
       waktuMs,
     })
-    if (!data) return res.status(404).json({ data: null, pesan: 'Opsi jawaban tidak valid' })
+    if (!data) return res.status(404).json({ data: null, pesan: 'Soal atau opsi jawaban tidak valid' })
     res.json({ data, pesan: 'Jawaban tercatat' })
   } catch (err) {
     next(err)

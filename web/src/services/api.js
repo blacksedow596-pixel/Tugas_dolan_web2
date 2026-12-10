@@ -74,7 +74,7 @@ function normalizeQuestionFromApi(s) {
     mapel: s.mapel || 'Matematika',
     bab: s.bab || 'Bab 1',
     tipe:
-      s.tipe === 'benar_salah'
+      s.tipe === 'bs' || s.tipe === 'benar_salah'
         ? 'Benar / Salah'
         : s.tipe === 'isian'
           ? 'Isian singkat'
@@ -123,10 +123,10 @@ function toApiSoalPayload(soal) {
     kuisId: Number(soal.quizId) || 1,
     tipe:
       soal.tipe === 'Benar / Salah'
-        ? 'benar_salah'
+        ? 'bs'
         : soal.tipe === 'Isian singkat'
           ? 'isian'
-          : 'pilihan_ganda',
+          : 'pg',
     teks: soal.teks,
     bloom: String(soal.bloom || 'C3').slice(0, 2),
     kesulitan: String(soal.kesulitan || 'sedang').toLowerCase(),

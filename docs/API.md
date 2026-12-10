@@ -49,7 +49,7 @@ Body (`POST /api/soal`):
 ```json
 {
   "kuisId": 1,
-  "tipe": "pilihan_ganda",
+  "tipe": "pg",
   "teks": "Jumlah 10 suku pertama deret 2 + 4 + 6 + ... adalah?",
   "bloom": "C3",
   "kesulitan": "sedang",

@@ -86,7 +86,7 @@
             "url": "{{baseUrl}}/api/soal",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"kuisId\": 1,\n  \"tipe\": \"pilihan_ganda\",\n  \"teks\": \"Suku ke-5 barisan 2, 4, 6, ... adalah?\",\n  \"bloom\": \"C2\",\n  \"kesulitan\": \"mudah\",\n  \"durasiDetik\": 25,\n  \"pembahasan\": \"U5 = 2 + 4(2) = 10\",\n  \"opsi\": [\n    { \"huruf\": \"A\", \"teks\": \"8\", \"kunci\": false },\n    { \"huruf\": \"B\", \"teks\": \"10\", \"kunci\": true },\n    { \"huruf\": \"C\", \"teks\": \"12\", \"kunci\": false },\n    { \"huruf\": \"D\", \"teks\": \"14\", \"kunci\": false }\n  ]\n}"
+              "raw": "{\n  \"kuisId\": 1,\n  \"tipe\": \"pg\",\n  \"teks\": \"Suku ke-5 barisan 2, 4, 6, ... adalah?\",\n  \"bloom\": \"C2\",\n  \"kesulitan\": \"mudah\",\n  \"durasiDetik\": 25,\n  \"pembahasan\": \"U5 = 2 + 4(2) = 10\",\n  \"opsi\": [\n    { \"huruf\": \"A\", \"teks\": \"8\", \"kunci\": false },\n    { \"huruf\": \"B\", \"teks\": \"10\", \"kunci\": true },\n    { \"huruf\": \"C\", \"teks\": \"12\", \"kunci\": false },\n    { \"huruf\": \"D\", \"teks\": \"14\", \"kunci\": false }\n  ]\n}"
             }
           }
         },
