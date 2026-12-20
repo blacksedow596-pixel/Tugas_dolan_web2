@@ -3,8 +3,8 @@ import { Eye, EyeOff, LogIn, Sparkles } from 'lucide-react'
 import { loginGuru } from '../services/api'
 
 export default function LoginPage({ onLoginSuccess }) {
-  const [email, setEmail] = useState('ratna@asalink.sch.id')
-  const [password, setPassword] = useState('guru123')
+  const [email, setEmail] = useState('guru@dolan.test')
+  const [password, setPassword] = useState('password123')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -159,8 +159,8 @@ export default function LoginPage({ onLoginSuccess }) {
             color: 'var(--text-muted)',
           }}
         >
-          Akun bawaan seed: <strong style={{ color: 'var(--deep-blue-900)' }}>ratna@asalink.sch.id</strong> · sandi{' '}
-          <strong style={{ color: 'var(--pink-600)' }}>guru123</strong>
+          Akun bawaan seed: <strong style={{ color: 'var(--deep-blue-900)' }}>guru@dolan.test</strong> · sandi{' '}
+          <strong style={{ color: 'var(--pink-600)' }}>password123</strong>
         </div>
       </div>
     </div>

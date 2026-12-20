@@ -1,21 +1,21 @@
-import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken';
+import { gagal } from '../utils/respon.js';
 
+// Endpoint 🔒: butuh header "Authorization: Bearer <token guru>".
 export function authGuru(req, res, next) {
-  const header = req.headers.authorization || ''
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null
-
-  if (!token) {
-    return res.status(401).json({ data: null, pesan: 'Token guru diperlukan' })
+  const header = req.headers.authorization || '';
+  const [jenis, token] = header.split(' ');
+  if (jenis !== 'Bearer' || !token) {
+    return gagal(res, 'Silakan login terlebih dahulu', 401);
   }
-
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret')
-    if (payload.role !== 'guru') {
-      return res.status(403).json({ data: null, pesan: 'Akses khusus guru' })
+    const isi = jwt.verify(token, process.env.JWT_SECRET);
+    if (isi.peran !== 'guru') {
+      return gagal(res, 'Token ini bukan token guru', 401);
     }
-    req.guru = payload
-    next()
+    req.guru = { id: isi.id };
+    next();
   } catch {
-    return res.status(401).json({ data: null, pesan: 'Token guru tidak valid atau kedaluwarsa' })
+    return gagal(res, 'Sesi login tidak valid atau kedaluwarsa, silakan login ulang', 401);
   }
 }

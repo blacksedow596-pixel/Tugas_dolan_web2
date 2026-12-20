@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowLeft, BookOpen, Trash2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, Archive } from 'lucide-react'
 import { BAB_OPTIONS } from '../data/questionsData'
 
 function createCode(name) {
@@ -89,20 +89,19 @@ export default function KuisFormPage({
         </button>
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Hapus kuis</h1>
-            <span className="quiz-editor-subtitle">Konfirmasi sebelum menghapus kuis dan soal-soalnya.</span>
+            <h1 className="page-title">Arsipkan bank soal</h1>
+            <span className="quiz-editor-subtitle">Bank soal tidak dihapus permanen agar data tetap aman.</span>
           </div>
         </div>
         <section className="form-card quiz-editor-card">
-          <h2 className="form-card-title"><Trash2 size={17} /> Konfirmasi penghapusan</h2>
+          <h2 className="form-card-title"><Archive size={17} /> Konfirmasi pengarsipan</h2>
           <p className="quiz-delete-copy">
-            Hapus kuis <strong>{existingQuiz.name}</strong>? {questionCount} soal di dalamnya juga akan dihapus.
-            Tindakan ini tidak dapat dibatalkan.
+            Arsipkan bank soal <strong>{existingQuiz.name}</strong>? Seluruh {questionCount} soal di dalamnya tetap tersimpan dan bisa dipulihkan kapan saja dari tab <strong>Diarsipkan</strong>.
           </p>
           <div className="quiz-editor-actions">
             <button type="button" className="btn-outline" onClick={onBack}>Batal</button>
-            <button type="button" className="quiz-delete-button" onClick={() => onDelete(existingQuiz.id)}>
-              Hapus kuis
+            <button type="button" className="btn-primary-blue" onClick={() => onDelete(existingQuiz.id)}>
+              <Archive size={15} /> Arsipkan bank soal
             </button>
           </div>
         </section>

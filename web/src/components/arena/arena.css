@@ -1,0 +1,610 @@
+/* =====================================================================
+   SMARTBOARD ARENA (Struktur 100% mirip API DOLAN v2, mempertahankan
+   background terang khas API DOLAN v1 + adaptif untuk layar SmartBoard)
+   ===================================================================== */
+
+.v2a-arena {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--white);
+  color: var(--deep-blue-950);
+  display: flex;
+  flex-direction: column;
+}
+
+.v2a-atas {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.4vw, 16px);
+  padding: clamp(10px, 1.2vw, 16px) clamp(16px, 2.5vw, 32px);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--white);
+  flex-wrap: wrap;
+}
+
+.v2a-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: clamp(1.05rem, 1.5vw, 1.35rem);
+  letter-spacing: 0.04em;
+  color: var(--deep-blue-900);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.v2a-logo-mark {
+  width: clamp(32px, 2.6vw, 38px);
+  height: clamp(32px, 2.6vw, 38px);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--deep-blue-700), var(--pink-400));
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 0.95em;
+  font-weight: 800;
+}
+
+.v2a-spasi {
+  flex: 1;
+}
+
+.v2a-isi {
+  flex: 1;
+  width: 100%;
+  max-width: min(1680px, 100%);
+  margin: 0 auto;
+  padding: clamp(16px, 2.2vw, 32px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.v2a-baris {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.v2a-redup {
+  color: var(--text-muted);
+}
+
+.v2a-kecil {
+  font-size: clamp(0.78rem, 0.85vw, 0.9rem);
+}
+
+/* ---------- Tombol & Lencana ---------- */
+.v2a-tombol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: var(--white);
+  color: var(--deep-blue-900);
+  font-weight: 700;
+  font-size: clamp(0.86rem, 0.95vw, 0.98rem);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.v2a-tombol:hover:not(:disabled) {
+  background: var(--bg-canvas);
+  border-color: var(--pink-400);
+}
+
+.v2a-tombol:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v2a-tombol.primer {
+  background: linear-gradient(135deg, var(--pink-500), var(--pink-400));
+  border-color: var(--pink-500);
+  color: #fff;
+  box-shadow: var(--shadow-pink);
+}
+
+.v2a-tombol.primer:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.v2a-tombol.kecil {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
+
+.v2a-tombol.bahaya {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.v2a-tombol.bahaya:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.v2a-tombol.besar {
+  min-height: clamp(46px, 4.2vw, 56px);
+  padding: clamp(10px, 1vw, 14px) clamp(18px, 1.8vw, 26px);
+  font-size: clamp(0.95rem, 1.15vw, 1.12rem);
+}
+
+.v2a-lencana {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: clamp(0.75rem, 0.82vw, 0.84rem);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v2a-lencana.template {
+  background: var(--deep-blue-50);
+  color: var(--pink-600);
+  border: 1px solid var(--border-color);
+}
+
+.v2a-lencana.sawah {
+  background: #e3f6ec;
+  color: #1d7a4c;
+  border: 1px solid #b8e6ce;
+}
+
+/* ---------- Kartu & Pesan ---------- */
+.v2a-kartu {
+  background: var(--bg-canvas);
+  border: 1.5px solid var(--border-color);
+  border-radius: 16px;
+  padding: clamp(16px, 1.8vw, 24px);
+  box-shadow: var(--shadow-sm);
+}
+
+.v2a-pesan {
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.v2a-pesan.error {
+  background: #fcebea;
+  color: #c4352f;
+  border: 1px solid #f5c6c4;
+}
+
+.v2a-memuat,
+.v2a-kosong {
+  color: var(--text-muted);
+  text-align: center;
+  padding: clamp(28px, 5vh, 56px) 16px;
+  font-size: clamp(0.95rem, 1.15vw, 1.15rem);
+  background: var(--bg-canvas);
+  border: 1.5px dashed var(--border-color);
+  border-radius: 16px;
+}
+
+/* ---------- Login SmartBoard (identik v2, latar terang v1) ---------- */
+.v2a-login-wrap {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 3vh, 40px) 0;
+}
+
+.v2a-login-box {
+  width: 100%;
+  max-width: 420px;
+}
+
+.v2a-login-box h1 {
+  font-size: clamp(1.5rem, 2.2vw, 1.9rem);
+  color: var(--deep-blue-900);
+  text-align: center;
+  margin: 0 0 8px;
+}
+
+.v2a-login-sub {
+  text-align: center;
+  margin: 0 0 20px;
+  color: var(--text-muted);
+}
+
+.v2a-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.v2a-field label {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--deep-blue-900);
+}
+
+.v2a-input {
+  width: 100%;
+  padding: 11px 13px;
+  min-height: 44px;
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--deep-blue-900);
+  font: inherit;
+  outline: none;
+}
+
+.v2a-input:focus {
+  border-color: var(--pink-400);
+  box-shadow: 0 0 0 3px rgba(99, 89, 201, 0.14);
+}
+
+/* ---------- Beranda SmartBoard (Pilih Sesi) ---------- */
+.v2a-beranda-title {
+  font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+  margin: 0 0 6px;
+  color: var(--deep-blue-900);
+}
+
+.v2a-beranda-sub {
+  margin: 0 0 clamp(18px, 2.2vw, 28px);
+  font-size: clamp(0.95rem, 1.1vw, 1.08rem);
+}
+
+.v2a-grid-sesi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: clamp(14px, 1.6vw, 22px);
+}
+
+.v2a-kartu-sesi {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.v2a-kartu-sesi-title {
+  margin: 0;
+  font-size: clamp(1.15rem, 1.45vw, 1.38rem);
+  color: var(--deep-blue-900);
+}
+
+.v2a-kode-room {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: clamp(1.7rem, 2.8vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pink-600);
+  line-height: 1.1;
+}
+
+/* ---------- Kepala Arena (Speed & Rebut Sawah) ---------- */
+.v2a-kepala {
+  margin-bottom: clamp(14px, 2vw, 24px);
+}
+
+.v2a-kepala-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: clamp(14px, 2vw, 24px);
+  flex-wrap: wrap;
+}
+
+.v2a-kepala-info {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.v2a-kepala-title {
+  font-size: clamp(1.4rem, 2.2vw, 2.1rem);
+  margin: 6px 0 2px;
+  color: var(--deep-blue-900);
+  overflow-wrap: anywhere;
+}
+
+.v2a-kepala-kanan {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(12px, 1.8vw, 24px);
+  flex-wrap: wrap;
+}
+
+.v2a-kode-box {
+  text-align: right;
+}
+
+.v2a-kepala-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Panggung Arena ---------- */
+.v2a-panggung {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(18px, 2.2vw, 30px);
+  flex: 1;
+  align-items: start;
+}
+
+.v2a-panggung.dengan-papan {
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+}
+
+/* ---------- Panel Soal ---------- */
+.v2a-panel-soal {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2vw, 26px);
+  min-width: 0;
+}
+
+.v2a-soal-meta-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.v2a-soal-counter {
+  font-size: clamp(0.95rem, 1.2vw, 1.15rem);
+}
+
+.v2a-teks-soal {
+  font-size: clamp(1.35rem, 2.6vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.32;
+  color: var(--deep-blue-900);
+  background: linear-gradient(155deg, var(--white), var(--bg-canvas));
+  border: 1.5px solid var(--border-color);
+  border-radius: 18px;
+  padding: clamp(18px, 2.6vw, 38px);
+  box-shadow: var(--shadow-sm);
+  overflow-wrap: anywhere;
+}
+
+.dengan-papan .v2a-teks-soal {
+  font-size: clamp(1.15rem, 1.85vw, 1.9rem);
+  padding: clamp(16px, 2vw, 28px);
+}
+
+.v2a-grid-opsi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 1.3vw, 16px);
+}
+
+.v2a-opsi-arena {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.2vw, 16px);
+  padding: clamp(14px, 1.6vw, 22px) clamp(14px, 1.7vw, 24px);
+  min-height: clamp(60px, 5.5vw, 82px);
+  border-radius: 14px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--border-color);
+  color: var(--deep-blue-900);
+  font-size: clamp(1rem, 1.65vw, 1.55rem);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, background 0.14s ease;
+}
+
+.v2a-opsi-arena:hover {
+  border-color: var(--pink-400);
+  transform: translateY(-1px);
+}
+
+.v2a-opsi-isian {
+  justify-content: center;
+  text-align: center;
+}
+
+.v2a-opsi-teks {
+  overflow-wrap: anywhere;
+}
+
+.v2a-opsi-arena .v2a-huruf {
+  width: clamp(36px, 3vw, 48px);
+  height: clamp(36px, 3vw, 48px);
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--deep-blue-100);
+  color: var(--deep-blue-900);
+  font-weight: 800;
+  font-size: clamp(0.95rem, 1.25vw, 1.2rem);
+}
+
+.v2a-opsi-arena.benar {
+  border-color: #1d7a4c;
+  background: #e3f6ec;
+  color: #114b2f;
+}
+
+.v2a-opsi-arena.benar .v2a-huruf {
+  background: #1d7a4c;
+  color: #fff;
+}
+
+.v2a-opsi-arena.redam {
+  opacity: 0.42;
+}
+
+.v2a-pembahasan {
+  background: var(--bg-canvas);
+  border-left: 5px solid var(--pink-500);
+  border-top: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  padding: clamp(12px, 1.4vw, 18px) clamp(14px, 1.6vw, 22px);
+  border-radius: 10px;
+  font-size: clamp(0.95rem, 1.15vw, 1.12rem);
+  color: var(--deep-blue-900);
+}
+
+.v2a-panel-aksi {
+  display: flex;
+  gap: clamp(8px, 1vw, 12px);
+  flex-wrap: wrap;
+}
+
+/* ---------- Hitung Mundur ---------- */
+.v2a-timer-wrap {
+  display: grid;
+  gap: 6px;
+  min-width: clamp(130px, 14vw, 200px);
+}
+
+.v2a-timer {
+  font-size: clamp(1.9rem, 3vw, 2.8rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--pink-600);
+}
+
+.v2a-timer.hampir {
+  color: #c4352f;
+}
+
+.v2a-progres {
+  height: 8px;
+  background: var(--deep-blue-100);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.v2a-progres span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--pink-500), var(--pink-400));
+  transition: width 0.25s linear;
+}
+
+/* ---------- Papan Rebut Sawah 5×5 ---------- */
+.v2a-sawah-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.v2a-papan-sawah {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(6px, 0.8vw, 10px);
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: min(100%, 66vh);
+  margin: 0 auto;
+}
+
+.v2a-petak {
+  border-radius: clamp(8px, 1vw, 12px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: clamp(0.95rem, 1.9vw, 1.8rem);
+  background: #e9f2df;
+  border: 2px solid #bdd4a8;
+  color: #2f4d20;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, background 0.2s ease;
+  user-select: none;
+}
+
+.v2a-petak.dimiliki {
+  box-shadow: var(--shadow-md);
+}
+
+.v2a-petak-tim {
+  font-size: clamp(0.6rem, 0.85vw, 0.78rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  opacity: 0.92;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.v2a-legenda-tim {
+  display: flex;
+  gap: clamp(10px, 1.4vw, 18px);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 14px;
+  font-size: clamp(0.84rem, 0.95vw, 0.95rem);
+  color: var(--deep-blue-900);
+}
+
+.v2a-legenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.v2a-chip-tim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.82rem;
+}
+
+/* ---------- Adaptasi layar SmartBoard / Tablet / HP ---------- */
+@media (max-width: 1024px) {
+  .v2a-panggung.dengan-papan {
+    grid-template-columns: 1fr;
+  }
+
+  .v2a-papan-sawah {
+    max-width: min(100%, 440px);
+  }
+
+  .v2a-kode-box {
+    text-align: left;
+  }
+}
+
+@media (max-width: 640px) {
+  .v2a-grid-opsi {
+    grid-template-columns: 1fr;
+  }
+
+  .v2a-panel-aksi {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .v2a-kepala-kanan {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

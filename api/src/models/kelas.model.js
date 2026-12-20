@@ -1,46 +1,53 @@
-import pool from '../config/db.js'
+import { pool } from '../config/db.js';
 
-function buatKodeGabung() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const pick = () => chars[Math.floor(Math.random() * chars.length)]
-  return `KLS-${pick()}${pick()}${pick()}`
+function keJson(baris) {
+  return {
+    id: baris.id,
+    nama: baris.nama,
+    tahunAjaran: baris.tahun_ajaran,
+    kodeGabung: baris.kode_gabung,
+    jumlahSiswa: Number(baris.jumlah_siswa ?? 0),
+  };
 }
 
-export async function daftarKelas(guruId) {
-  const [rows] = await pool.query(
+export async function daftar(guruId) {
+  const [baris] = await pool.query(
     `SELECT k.*, COUNT(s.id) AS jumlah_siswa
-     FROM kelas k
-     LEFT JOIN siswa s ON s.kelas_id = k.id
-     WHERE k.guru_id = ?
-     GROUP BY k.id
-     ORDER BY k.id DESC`,
-    [guruId],
-  )
-  return rows
+       FROM kelas k
+       LEFT JOIN siswa s ON s.kelas_id = k.id
+      WHERE k.guru_id = ?
+      GROUP BY k.id
+      ORDER BY k.nama`,
+    [guruId]
+  );
+  return baris.map(keJson);
 }
 
-export async function buatKelas({ guruId, nama, tahunAjaran }) {
-  const kodeGabung = buatKodeGabung()
-  const [result] = await pool.query(
+export async function cariById(id) {
+  const [baris] = await pool.query(
+    `SELECT k.*, (SELECT COUNT(*) FROM siswa s WHERE s.kelas_id = k.id) AS jumlah_siswa
+       FROM kelas k WHERE k.id = ?`,
+    [id]
+  );
+  if (baris.length === 0) return null;
+  return { ...keJson(baris[0]), guruId: baris[0].guru_id };
+}
+
+export async function buat(guruId, { nama, tahunAjaran }, kodeGabung) {
+  const [hasil] = await pool.query(
     'INSERT INTO kelas (guru_id, nama, tahun_ajaran, kode_gabung) VALUES (?, ?, ?, ?)',
-    [guruId, nama, tahunAjaran || '2026/2027', kodeGabung],
-  )
-  const [rows] = await pool.query('SELECT * FROM kelas WHERE id = ?', [result.insertId])
-  return rows[0]
+    [guruId, nama, tahunAjaran, kodeGabung]
+  );
+  return hasil.insertId;
 }
 
-export async function ubahKelas(id, guruId, { nama, tahunAjaran }) {
-  await pool.query('UPDATE kelas SET nama = ?, tahun_ajaran = ? WHERE id = ? AND guru_id = ?', [
-    nama,
-    tahunAjaran,
-    id,
-    guruId,
-  ])
-  const [rows] = await pool.query('SELECT * FROM kelas WHERE id = ? AND guru_id = ?', [id, guruId])
-  return rows[0] || null
+export async function ubah(id, guruId, { nama, tahunAjaran }) {
+  await pool.query(
+    'UPDATE kelas SET nama = ?, tahun_ajaran = ? WHERE id = ? AND guru_id = ?',
+    [nama, tahunAjaran, id, guruId]
+  );
 }
 
-export async function hapusKelas(id, guruId) {
-  const [result] = await pool.query('DELETE FROM kelas WHERE id = ? AND guru_id = ?', [id, guruId])
-  return result.affectedRows > 0
+export async function hapus(id, guruId) {
+  await pool.query('DELETE FROM kelas WHERE id = ? AND guru_id = ?', [id, guruId]);
 }

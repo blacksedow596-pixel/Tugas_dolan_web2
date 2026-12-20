@@ -1,0 +1,4 @@
+ALTER TABLE latihan
+  MODIFY COLUMN kuis_id INT NULL,
+  ADD COLUMN paket_id VARCHAR(64) NULL AFTER kuis_id,
+  ADD COLUMN paket_judul VARCHAR(150) NULL AFTER paket_id;

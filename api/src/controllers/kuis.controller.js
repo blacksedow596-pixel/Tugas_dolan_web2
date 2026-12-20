@@ -1,53 +1,81 @@
-import * as Kuis from '../models/kuis.model.js'
+import * as Kuis from '../models/kuis.model.js';
+import * as Soal from '../models/soal.model.js';
+import * as Sesi from '../models/sesi.model.js';
+import { ok, gagal } from '../utils/respon.js';
+import { pastikanMilik } from '../utils/milik.js';
+import { ambilId, teks, teksOpsional } from '../utils/validasi.js';
 
-export async function ambilSemua(req, res, next) {
-  try {
-    const data = await Kuis.daftarKuis(req.guru.id)
-    res.json({ data, pesan: 'Daftar kuis diambil' })
-  } catch (err) {
-    next(err)
-  }
+// Periksa body kuis. Hasil: { pesan } bila tidak valid, atau { nilai }.
+function validasiKuis(body) {
+  const judul = teks(body.judul);
+  const mapel = teks(body.mapel);
+  const status = body.status ?? 'draf';
+  if (!judul) return { pesan: 'Judul kuis wajib diisi' };
+  if (judul.length > 150) return { pesan: 'Judul kuis maksimal 150 karakter' };
+  if (!mapel) return { pesan: 'Mata pelajaran wajib diisi' };
+  if (!['draf', 'siap'].includes(status)) return { pesan: 'Status kuis harus draf atau siap' };
+  const kelasSasaran = teksOpsional(body.kelasSasaran);
+  if (kelasSasaran && kelasSasaran.length > 10) return { pesan: 'Kelas sasaran maksimal 10 karakter' };
+  return { nilai: { judul, mapel, bab: teksOpsional(body.bab), kelasSasaran, status } };
 }
 
-export async function ambilDetail(req, res, next) {
-  try {
-    const data = await Kuis.detailKuis(req.params.id, req.guru.id)
-    if (!data) return res.status(404).json({ data: null, pesan: 'Kuis tidak ditemukan' })
-    res.json({ data, pesan: 'Detail kuis diambil' })
-  } catch (err) {
-    next(err)
-  }
+export async function daftar(req, res) {
+  const arsip = String(req.query.arsip ?? 'false');
+  return ok(res, await Kuis.daftar(req.guru.id, { arsip }));
 }
 
-export async function buat(req, res, next) {
-  try {
-    const { judul, mapel, bab } = req.body
-    if (!judul || !mapel || !bab) {
-      return res.status(400).json({ data: null, pesan: 'Judul, mapel, dan bab wajib diisi' })
+export async function detail(req, res) {
+  const id = ambilId(req.params.id, 'ID kuis');
+  const kuis = pastikanMilik(await Kuis.cariById(id), req.guru.id, 'Kuis');
+  const soal = await Soal.daftarByKuis(id);
+  delete kuis.guruId;
+  return ok(res, { ...kuis, soal });
+}
+
+export async function buat(req, res) {
+  const { pesan, nilai } = validasiKuis(req.body);
+  if (pesan) return gagal(res, pesan, 400);
+  if (nilai.status === 'siap') {
+    return gagal(res, 'Kuis baru belum punya soal, simpan sebagai draf dulu', 400);
+  }
+  const id = await Kuis.buat(req.guru.id, nilai);
+  const kuis = await Kuis.cariById(id);
+  delete kuis.guruId;
+  return ok(res, kuis, 'Kuis dibuat', 201);
+}
+
+export async function ubah(req, res) {
+  const id = ambilId(req.params.id, 'ID kuis');
+  const lama = pastikanMilik(await Kuis.cariById(id), req.guru.id, 'Kuis');
+  const { pesan, nilai } = validasiKuis(req.body);
+  if (pesan) return gagal(res, pesan, 400);
+  if (nilai.status === 'siap' && lama.jumlahSoal === 0) {
+    return gagal(res, 'Kuis tanpa soal belum bisa ditandai siap', 400);
+  }
+  await Kuis.ubah(id, req.guru.id, nilai);
+  const kuis = await Kuis.cariById(id);
+  delete kuis.guruId;
+  return ok(res, kuis, 'Kuis tersimpan');
+}
+
+export async function arsip(req, res) {
+  const id = ambilId(req.params.id, 'ID kuis');
+  const kuis = pastikanMilik(await Kuis.cariById(id), req.guru.id, 'Kuis');
+  const diarsipkan = req.body.diarsipkan !== undefined ? Boolean(req.body.diarsipkan) : !kuis.diarsipkan;
+
+  if (diarsipkan) {
+    const pemakaian = await Sesi.hitungPemakaian('kuis', id);
+    if (pemakaian.berlangsung > 0) {
+      return gagal(res, 'Kuis sedang dipakai sesi yang berlangsung dan belum bisa diarsipkan', 409);
     }
-    const data = await Kuis.buatKuis({ ...req.body, guruId: req.guru.id })
-    res.status(201).json({ data, pesan: 'Kuis berhasil dibuat' })
-  } catch (err) {
-    next(err)
   }
+
+  await Kuis.setArsip(id, req.guru.id, diarsipkan);
+  const terbaru = await Kuis.cariById(id);
+  delete terbaru.guruId;
+  return ok(res, terbaru, diarsipkan ? 'Bank soal diarsipkan' : 'Bank soal dipulihkan');
 }
 
-export async function ubah(req, res, next) {
-  try {
-    const data = await Kuis.ubahKuis(req.params.id, req.guru.id, req.body)
-    if (!data) return res.status(404).json({ data: null, pesan: 'Kuis tidak ditemukan' })
-    res.json({ data, pesan: 'Kuis berhasil diperbarui' })
-  } catch (err) {
-    next(err)
-  }
-}
-
-export async function hapus(req, res, next) {
-  try {
-    const ok = await Kuis.hapusKuis(req.params.id, req.guru.id)
-    if (!ok) return res.status(404).json({ data: null, pesan: 'Kuis tidak ditemukan' })
-    res.json({ data: { id: Number(req.params.id) }, pesan: 'Kuis dihapus' })
-  } catch (err) {
-    next(err)
-  }
+export async function hapus(req, res) {
+  return gagal(res, 'Bank soal tidak boleh dihapus. Gunakan fitur arsip agar data tetap tersimpan.', 403);
 }

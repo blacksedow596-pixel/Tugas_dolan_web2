@@ -1,16 +1,20 @@
 import React, { useState } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   CalendarDays,
   ClipboardList,
   Copy,
   Gamepad2,
+  Grid3X3,
   MonitorPlay,
   Pencil,
   Play,
   Plus,
-  Trash2,
+  Timer,
   Users,
+  Zap,
 } from 'lucide-react'
 
 const STATUS_OPTIONS = [
@@ -43,54 +47,65 @@ export default function SesiGamePage({
   onCreate,
   onEdit,
   onDuplicate,
-  onDelete,
+  onArchive,
+  onRestore,
   onStart,
 }) {
-  const [filter, setFilter] = useState('all')
-  const [pendingDelete, setPendingDelete] = useState(null)
+  const [filter, setFilter] = useState('all') // 'all' | ongoing | scheduled | completed | draft | archived
+  const [pendingArchive, setPendingArchive] = useState(null)
   const [reportSession, setReportSession] = useState(null)
+
+  const activeSessions = sessions.filter((s) => !s.diarsipkan)
+  const archivedSessions = sessions.filter((s) => s.diarsipkan)
 
   const counts = STATUS_OPTIONS.reduce(
     (result, status) => ({
       ...result,
-      [status.id]: sessions.filter((session) => session.status === status.id).length,
+      [status.id]: activeSessions.filter((session) => session.status === status.id).length,
     }),
     {},
   )
-  const filteredSessions = sessions.filter(
-    (session) => filter === 'all' || session.status === filter,
-  )
 
-  if (pendingDelete) {
+  const filteredSessions =
+    filter === 'archived'
+      ? archivedSessions
+      : activeSessions.filter((session) => filter === 'all' || session.status === filter)
+
+  if (pendingArchive) {
     return (
       <div className="page-container session-page">
-        <button type="button" className="back-link" onClick={() => setPendingDelete(null)}>
+        <button type="button" className="back-link" onClick={() => setPendingArchive(null)}>
           <ArrowLeft size={16} /> Kembali ke sesi game
         </button>
         <div className="page-header-row">
           <div>
-            <h1 className="page-title">Hapus sesi</h1>
-            <span className="session-page-subtitle">Konfirmasi sebelum menghapus sesi ini.</span>
+            <h1 className="page-title">Arsipkan sesi</h1>
+            <span className="session-page-subtitle">
+              Sesi tidak dihapus permanen agar laporan dan riwayat tetap aman.
+            </span>
           </div>
         </div>
         <section className="form-card session-confirm-card">
-          <h2 className="form-card-title"><Trash2 size={17} /> Konfirmasi penghapusan</h2>
+          <h2 className="form-card-title">
+            <Archive size={17} /> Konfirmasi pengarsipan
+          </h2>
           <p>
-            Hapus sesi <strong>{pendingDelete.nama}</strong>? Tindakan ini tidak dapat dibatalkan.
+            Arsipkan sesi <strong>{pendingArchive.nama}</strong>? Anda dapat memulihkannya kapan saja
+            dari filter <strong>Diarsipkan</strong>.
           </p>
           <div className="session-form-actions">
-            <button type="button" className="btn-outline" onClick={() => setPendingDelete(null)}>
+            <button type="button" className="btn-outline" onClick={() => setPendingArchive(null)}>
               Batal
             </button>
             <button
               type="button"
-              className="session-delete-button"
+              className="btn-primary-blue"
               onClick={() => {
-                onDelete(pendingDelete.id)
-                setPendingDelete(null)
+                onArchive(pendingArchive.id)
+                setPendingArchive(null)
               }}
             >
-              Hapus sesi
+              <Archive size={15} /> Arsipkan sesi
             </button>
           </div>
         </section>
@@ -113,17 +128,41 @@ export default function SesiGamePage({
           <span className="session-status status-completed">Selesai</span>
         </div>
         <section className="form-card session-report-card">
-          <h2 className="form-card-title"><Gamepad2 size={17} /> Ringkasan sesi</h2>
+          <h2 className="form-card-title">
+            <Gamepad2 size={17} /> Ringkasan sesi
+          </h2>
           <dl className="session-report-grid">
-            <div><dt>Kuis</dt><dd>{quiz?.name || 'Kuis tidak tersedia'}</dd></div>
-            <div><dt>Kelas</dt><dd>{reportSession.kelas}</dd></div>
-            <div><dt>Materi</dt><dd>{reportSession.bab}</dd></div>
-            <div><dt>Jumlah soal</dt><dd>{reportSession.jumlahSoal}</dd></div>
-            <div><dt>Jadwal</dt><dd>{formatSchedule(reportSession.jadwal)}</dd></div>
+            <div>
+              <dt>Kuis</dt>
+              <dd>{quiz?.name || reportSession.kuisJudul || 'Kuis tidak tersedia'}</dd>
+            </div>
+            <div>
+              <dt>Template</dt>
+              <dd>{reportSession.template === 'rebut_sawah' ? 'Rebut Sawah (5×5)' : 'Speed Clash'}</dd>
+            </div>
+            <div>
+              <dt>Kelas</dt>
+              <dd>{reportSession.kelas || reportSession.kelasNama}</dd>
+            </div>
+            <div>
+              <dt>Kode Room</dt>
+              <dd>{reportSession.kodeRoom || '—'}</dd>
+            </div>
+            <div>
+              <dt>Jumlah soal</dt>
+              <dd>{reportSession.jumlahSoal} soal</dd>
+            </div>
+            <div>
+              <dt>Waktu per soal</dt>
+              <dd>
+                {reportSession.durasiDetik ? `${reportSession.durasiDetik} detik` : 'Ikuti tiap soal'}
+              </dd>
+            </div>
+            <div>
+              <dt>Jadwal</dt>
+              <dd>{formatSchedule(reportSession.jadwal)}</dd>
+            </div>
           </dl>
-          <p className="session-report-note">
-            Rekap skor siswa belum tersedia untuk sesi ini.
-          </p>
         </section>
       </div>
     )
@@ -135,7 +174,8 @@ export default function SesiGamePage({
         <div>
           <h1 className="page-title">Sesi game</h1>
           <span className="session-page-subtitle">
-            Sesi = kuis + template game + kelas + jadwal. Buka sesi di SmartBoard saat pelajaran dimulai.
+            Buat sesi Speed Clash atau Rebut Sawah, atur waktu per soal, lalu buka di SmartBoard. Sesi
+            diarsipkan, tidak dihapus permanen.
           </span>
         </div>
         <button type="button" className="btn-primary-blue" onClick={onCreate}>
@@ -145,16 +185,34 @@ export default function SesiGamePage({
 
       <div className="session-stats">
         <div className="session-stat-card">
-          <div className="session-stat-icon ongoing"><MonitorPlay size={18} /></div>
-          <div><strong>{counts.ongoing}</strong><span>Berlangsung</span><small>Sedang dimainkan</small></div>
+          <div className="session-stat-icon ongoing">
+            <MonitorPlay size={18} />
+          </div>
+          <div>
+            <strong>{counts.ongoing}</strong>
+            <span>Berlangsung</span>
+            <small>Sedang dimainkan</small>
+          </div>
         </div>
         <div className="session-stat-card">
-          <div className="session-stat-icon scheduled"><CalendarDays size={18} /></div>
-          <div><strong>{counts.scheduled}</strong><span>Terjadwal</span><small>Minggu ini</small></div>
+          <div className="session-stat-icon scheduled">
+            <CalendarDays size={18} />
+          </div>
+          <div>
+            <strong>{counts.scheduled}</strong>
+            <span>Terjadwal</span>
+            <small>Siap dimulai</small>
+          </div>
         </div>
         <div className="session-stat-card">
-          <div className="session-stat-icon draft"><Pencil size={18} /></div>
-          <div><strong>{counts.draft}</strong><span>Draf</span><small>Belum lengkap</small></div>
+          <div className="session-stat-icon draft">
+            <Archive size={18} />
+          </div>
+          <div>
+            <strong>{archivedSessions.length}</strong>
+            <span>Diarsipkan</span>
+            <small>Tersimpan aman</small>
+          </div>
         </div>
       </div>
 
@@ -164,7 +222,7 @@ export default function SesiGamePage({
           className={`session-filter-chip ${filter === 'all' ? 'active' : ''}`}
           onClick={() => setFilter('all')}
         >
-          Semua ({sessions.length})
+          Aktif ({activeSessions.length})
         </button>
         {STATUS_OPTIONS.map((status) => (
           <button
@@ -176,77 +234,152 @@ export default function SesiGamePage({
             {status.label} ({counts[status.id]})
           </button>
         ))}
+        <button
+          type="button"
+          className={`session-filter-chip ${filter === 'archived' ? 'active' : ''}`}
+          onClick={() => setFilter('archived')}
+        >
+          Diarsipkan ({archivedSessions.length})
+        </button>
       </div>
 
       <section className="session-card-grid" aria-label="Daftar sesi game">
         {filteredSessions.map((session) => {
           const quiz = quizzes.find((item) => item.id === session.quizId)
           const status = STATUS_OPTIONS.find((item) => item.id === session.status)
-          const primaryAction = {
-            ongoing: { label: 'Buka di SmartBoard', icon: MonitorPlay, run: () => onStart(session) },
-            scheduled: { label: 'Mulai sekarang', icon: Play, run: () => onStart(session) },
-            completed: { label: 'Lihat laporan', icon: Gamepad2, run: () => setReportSession(session) },
-            draft: { label: 'Lanjutkan', icon: Pencil, run: () => onEdit(session.id) },
-          }[session.status]
+          const isSawah = session.template === 'rebut_sawah'
+          const primaryAction = session.diarsipkan
+            ? { label: 'Pulihkan sesi', icon: ArchiveRestore, run: () => onRestore(session.id) }
+            : {
+                ongoing: {
+                  label: 'Buka di SmartBoard',
+                  icon: MonitorPlay,
+                  run: () => onStart(session),
+                },
+                scheduled: {
+                  label: 'Mulai sekarang',
+                  icon: Play,
+                  run: () => onStart(session),
+                },
+                completed: {
+                  label: 'Lihat laporan',
+                  icon: Gamepad2,
+                  run: () => setReportSession(session),
+                },
+                draft: {
+                  label: 'Lanjutkan',
+                  icon: Pencil,
+                  run: () => onEdit(session.id),
+                },
+              }[session.status]
           const PrimaryIcon = primaryAction?.icon
 
           return (
-            <article key={session.id} className={`session-card session-card-${session.status}`}>
+            <article
+              key={session.id}
+              className={`session-card session-card-${session.status}`}
+              style={session.diarsipkan ? { opacity: 0.78 } : undefined}
+            >
               <div className="session-card-top">
-                <span className={`session-template-badge badge-${quiz?.accent || 'gradient'}`}>
-                  {quiz?.name || 'Kuis tidak tersedia'}
+                <span
+                  className={`session-template-badge ${isSawah ? 'badge-deep-blue' : `badge-${quiz?.accent || 'gradient'}`}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  {isSawah ? <Grid3X3 size={12} /> : <Zap size={12} />}
+                  {isSawah ? 'Rebut Sawah' : 'Speed Clash'}
                 </span>
-                <span className={`session-status status-${session.status}`}>
-                  {status?.label || session.status}
+                <span className={`session-status status-${session.diarsipkan ? 'draft' : session.status}`}>
+                  {session.diarsipkan ? 'Diarsipkan' : status?.label || session.status}
                 </span>
               </div>
+
               <h2 className="session-card-title">{session.nama}</h2>
               <p className="session-card-subtitle">
-                {session.bab} · mode {session.mode === 'arena' ? 'Arena' : 'Latihan'}
+                {quiz?.name || session.kuisJudul || session.bab} · mode{' '}
+                {session.mode === 'arena' ? 'Arena' : 'Latihan'}
+                {session.kodeRoom ? ` · Kode ${session.kodeRoom}` : ''}
               </p>
+
               <div className="session-card-details">
                 <div>
                   <Users size={15} />
-                  <span><small>Kelas</small><strong>{session.kelas}</strong></span>
+                  <span>
+                    <small>Kelas</small>
+                    <strong>{session.kelas || session.kelasNama || '—'}</strong>
+                  </span>
                 </div>
                 <div>
                   <CalendarDays size={15} />
-                  <span><small>Jadwal</small><strong>{formatSchedule(session.jadwal)}</strong></span>
+                  <span>
+                    <small>Jadwal</small>
+                    <strong>{formatSchedule(session.jadwal)}</strong>
+                  </span>
                 </div>
                 <div>
                   <ClipboardList size={15} />
-                  <span><small>Soal</small><strong>{session.jumlahSoal} soal</strong></span>
+                  <span>
+                    <small>Soal</small>
+                    <strong>{session.jumlahSoal} soal</strong>
+                  </span>
+                </div>
+                <div>
+                  <Timer size={15} />
+                  <span>
+                    <small>Timer</small>
+                    <strong>
+                      {session.durasiDetik ? `${session.durasiDetik} dtk/soal` : 'Default soal'}
+                    </strong>
+                  </span>
                 </div>
               </div>
+
               <div className="session-card-actions">
                 {primaryAction && (
                   <button
                     type="button"
-                    className={`session-primary-action action-${session.status}`}
+                    className={`session-primary-action action-${session.diarsipkan ? 'scheduled' : session.status}`}
                     onClick={primaryAction.run}
                   >
                     <PrimaryIcon size={14} /> {primaryAction.label}
                   </button>
                 )}
-                <button type="button" className="session-small-action" onClick={() => onEdit(session.id)}>
-                  <Pencil size={12} /> Edit
-                </button>
-                <button type="button" className="session-small-action" onClick={() => onDuplicate(session)}>
-                  <Copy size={12} /> Duplikat
-                </button>
-                <button
-                  type="button"
-                  className="session-small-action delete"
-                  onClick={() => setPendingDelete(session)}
-                >
-                  <Trash2 size={12} /> Hapus
-                </button>
+                {!session.diarsipkan && (
+                  <>
+                    <button
+                      type="button"
+                      className="session-small-action"
+                      onClick={() => onEdit(session.id)}
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="session-small-action"
+                      onClick={() => onDuplicate(session)}
+                    >
+                      <Copy size={12} /> Duplikat
+                    </button>
+                    {session.status !== 'ongoing' && (
+                      <button
+                        type="button"
+                        className="session-small-action"
+                        onClick={() => setPendingArchive(session)}
+                      >
+                        <Archive size={12} /> Arsipkan
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </article>
           )
         })}
         {filteredSessions.length === 0 && (
-          <div className="session-empty">Belum ada sesi pada filter ini.</div>
+          <div className="session-empty">
+            {filter === 'archived'
+              ? 'Belum ada sesi yang diarsipkan.'
+              : 'Belum ada sesi pada filter ini.'}
+          </div>
         )}
       </section>
     </div>

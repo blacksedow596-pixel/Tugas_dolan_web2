@@ -6,11 +6,14 @@ import {
   ClipboardList,
   Clock3,
   Gamepad2,
+  Grid3X3,
   MonitorPlay,
   Sparkles,
+  Timer,
   Users,
+  Zap,
 } from 'lucide-react'
-import { BAB_OPTIONS, GAME_TEMPLATES, KELAS_OPTIONS } from '../data/questionsData'
+import { ambilDaftarKelas } from '../services/api.js'
 
 const SESSION_STATUS_LABELS = {
   ongoing: 'Berlangsung',
@@ -18,6 +21,23 @@ const SESSION_STATUS_LABELS = {
   completed: 'Selesai',
   draft: 'Draf',
 }
+
+const TEMPLATE_OPTIONS = [
+  {
+    id: 'speed_clash',
+    nama: 'Speed Clash',
+    desc: 'Adu cepat menjawab, poin untuk yang tercepat dan benar.',
+    icon: Zap,
+  },
+  {
+    id: 'rebut_sawah',
+    nama: 'Rebut Sawah',
+    desc: 'Tim merebut petak di papan 5×5 dengan menjawab benar.',
+    icon: Grid3X3,
+  },
+]
+
+const TIMER_PRESETS = [15, 20, 30, 45, 60]
 
 function formatSchedule(value) {
   if (!value) return 'Belum dijadwalkan'
@@ -35,21 +55,35 @@ function formatSchedule(value) {
 
 export default function BuatSesiPage({
   questions,
-  quizzes = GAME_TEMPLATES,
+  quizzes = [],
+  classes: classesProp,
   defaultMode = 'latihan',
   selectedQuizId,
   sessionToEdit,
   onBack,
   onSaveSession,
 }) {
+  const activeQuizzes = quizzes.filter(
+    (quiz) => !quiz.diarsipkan || quiz.id === sessionToEdit?.quizId,
+  )
+  const [classes, setClasses] = useState(Array.isArray(classesProp) ? classesProp : [])
+  const [loadingClasses, setLoadingClasses] = useState(!Array.isArray(classesProp) || classesProp.length === 0)
+
   const [nama, setNama] = useState(sessionToEdit?.nama || '')
-  const [kelas, setKelas] = useState(sessionToEdit?.kelas || KELAS_OPTIONS[0])
-  const [bab, setBab] = useState(sessionToEdit?.bab || BAB_OPTIONS[0])
-  const [jumlahSoal, setJumlahSoal] = useState(sessionToEdit?.jumlahSoal || 10)
-  const [templateId, setTemplateId] = useState(
-    sessionToEdit?.quizId || selectedQuizId || quizzes[0]?.id || '',
+  const [kelasId, setKelasId] = useState(
+    sessionToEdit?.kelasId ? String(sessionToEdit.kelasId) : classesProp?.[0]?.id ? String(classesProp[0].id) : '',
+  )
+  const [quizId, setQuizId] = useState(
+    sessionToEdit?.quizId || selectedQuizId || activeQuizzes[0]?.id || '',
+  )
+  const [template, setTemplate] = useState(
+    sessionToEdit?.template === 'rebut_sawah' ? 'rebut_sawah' : 'speed_clash',
   )
   const [mode, setMode] = useState(sessionToEdit?.mode || defaultMode)
+  const [jumlahSoal, setJumlahSoal] = useState(sessionToEdit?.jumlahSoal || 10)
+  const [durasiDetik, setDurasiDetik] = useState(
+    sessionToEdit?.durasiDetik ? String(sessionToEdit.durasiDetik) : '',
+  )
   const [jadwal, setJadwal] = useState(sessionToEdit?.jadwal || '')
   const [formError, setFormError] = useState('')
 
@@ -58,77 +92,109 @@ export default function BuatSesiPage({
   }, [])
 
   useEffect(() => {
-    if (!selectedQuizId) return
-    setTemplateId(selectedQuizId)
-    if (!sessionToEdit) {
-      const selectedQuiz = quizzes.find((quiz) => quiz.id === selectedQuizId)
-      if (selectedQuiz) setBab(selectedQuiz.chapterDefault)
+    let active = true
+    async function loadClasses() {
+      try {
+        const rows = await ambilDaftarKelas()
+        if (!active) return
+        setClasses(rows || [])
+        if (!kelasId && rows?.[0]?.id) {
+          setKelasId(String(rows[0].id))
+        }
+      } catch {
+        // biarkan fallback jika offline
+      } finally {
+        if (active) setLoadingClasses(false)
+      }
     }
-  }, [selectedQuizId, quizzes, sessionToEdit])
+    loadClasses()
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const activeTemplate = quizzes.find((quiz) => quiz.id === templateId)
-  const quizQuestions = questions.filter((question) => question.quizId === templateId)
-  const otherQuestions = questions.filter((question) => question.quizId !== templateId)
-  const questionPool = [...quizQuestions, ...otherQuestions]
-  const requestedCount = Number(jumlahSoal) || 10
-  const questionCount = questionPool.length
-    ? Math.min(Math.max(10, requestedCount), questionPool.length)
-    : 0
+  useEffect(() => {
+    if (!selectedQuizId || sessionToEdit) return
+    setQuizId(selectedQuizId)
+  }, [selectedQuizId, sessionToEdit])
 
-  const getSelectedQuestions = () => {
-    const savedIds = sessionToEdit?.quizId === templateId &&
-      Array.isArray(sessionToEdit.questionIds)
-      ? sessionToEdit.questionIds
-      : []
-    const savedQuestions = savedIds
-      .map((id) => questions.find((question) => question.id === id))
-      .filter(Boolean)
-    const savedQuestionIds = new Set(savedQuestions.map((question) => question.id))
-    const availableQuestions = [
-      ...savedQuestions,
-      ...questionPool.filter((question) => !savedQuestionIds.has(question.id)),
-    ]
-    return availableQuestions.slice(0, questionCount)
-  }
+  const activeQuiz = activeQuizzes.find((quiz) => quiz.id === quizId) || activeQuizzes[0]
+  const quizQuestions = questions.filter((question) => question.quizId === activeQuiz?.id)
+  const maxQuestions = quizQuestions.length || activeQuiz?.jumlahSoal || 0
+  const selectedClass = classes.find((k) => String(k.id) === String(kelasId))
+
+  useEffect(() => {
+    if (!sessionToEdit && maxQuestions > 0 && Number(jumlahSoal) > maxQuestions) {
+      setJumlahSoal(maxQuestions)
+    }
+  }, [maxQuestions, sessionToEdit, jumlahSoal])
 
   const saveSession = (status, launch = false) => {
-    if (!activeTemplate || !questionPool.length) {
-      setFormError('Tambahkan soal ke kuis sebelum membuat sesi.')
+    if (!activeQuiz) {
+      setFormError('Pilih kuis terlebih dahulu.')
+      return
+    }
+    if (maxQuestions === 0) {
+      setFormError('Kuis ini belum memiliki soal. Tambahkan soal terlebih dahulu.')
       return
     }
     if (!nama.trim()) {
       setFormError('Isi nama sesi terlebih dahulu.')
       return
     }
+    if (!kelasId) {
+      setFormError('Pilih kelas untuk sesi ini.')
+      return
+    }
+    const countNum = Number(jumlahSoal)
+    if (!Number.isInteger(countNum) || countNum < 1) {
+      setFormError('Jumlah soal harus bilangan bulat minimal 1.')
+      return
+    }
+    if (countNum > maxQuestions) {
+      setFormError(`Kuis ini hanya memiliki ${maxQuestions} soal.`)
+      return
+    }
+
+    let parsedDurasi = null
+    if (String(durasiDetik).trim() !== '') {
+      parsedDurasi = Number(durasiDetik)
+      if (!Number.isInteger(parsedDurasi) || parsedDurasi < 5 || parsedDurasi > 300) {
+        setFormError('Waktu per soal harus antara 5 sampai 300 detik (atau kosongkan untuk mengikuti soal).')
+        return
+      }
+    }
+
     if (status === 'scheduled' && !jadwal) {
       setFormError('Pilih tanggal dan waktu untuk menjadwalkan sesi.')
       return
     }
 
-    const selectedQuestions = getSelectedQuestions()
-    if (!selectedQuestions.length) {
-      setFormError('Tidak ada soal yang tersedia untuk sesi ini.')
-      return
-    }
-
     setFormError('')
-    onSaveSession({
-      id: sessionToEdit?.id || `session-${Date.now()}`,
-      nama: nama.trim(),
-      quizId: activeTemplate.id,
-      kelas,
-      bab,
-      jadwal: status === 'draft' ? '' : jadwal,
-      status,
-      mode,
-      jumlahSoal: selectedQuestions.length,
-      questionIds: selectedQuestions.map((question) => question.id),
-    }, launch)
+    onSaveSession(
+      {
+        id: sessionToEdit?.id || `session-${Date.now()}`,
+        nama: nama.trim(),
+        quizId: activeQuiz.id,
+        kelasId: Number(kelasId),
+        kelas: selectedClass?.nama || sessionToEdit?.kelas || '',
+        bab: activeQuiz.chapterDefault || activeQuiz.name,
+        template,
+        mode,
+        jumlahSoal: countNum,
+        durasiDetik: parsedDurasi,
+        jadwal: status === 'draft' ? '' : jadwal,
+        status,
+      },
+      launch,
+    )
   }
 
-  const handleTemplateSelect = (quiz) => {
-    setTemplateId(quiz.id)
-    setBab(quiz.chapterDefault)
+  const handleQuizSelect = (quiz) => {
+    setQuizId(quiz.id)
+    const count = questions.filter((q) => q.quizId === quiz.id).length || quiz.jumlahSoal || 0
+    if (count > 0) setJumlahSoal(Math.min(10, count))
+    if (!nama.trim()) setNama(`Sesi ${quiz.name}`)
     setFormError('')
   }
 
@@ -136,15 +202,15 @@ export default function BuatSesiPage({
     ? SESSION_STATUS_LABELS[sessionToEdit.status] || 'Draf'
     : 'Belum disimpan'
 
-  if (!activeTemplate) {
+  if (!activeQuiz) {
     return (
       <div className="page-container session-editor-page">
         <button type="button" className="back-link" onClick={onBack}>
           <ArrowLeft size={16} /> Kembali ke sesi game
         </button>
         <section className="session-editor-panel">
-          <h1 className="page-title">Belum ada kuis</h1>
-          <p>Buat kuis dan tambahkan soal sebelum membuat sesi game.</p>
+          <h1 className="page-title">Belum ada bank soal aktif</h1>
+          <p>Buat kuis baru atau pulihkan bank soal dari arsip sebelum membuat sesi game.</p>
         </section>
       </div>
     )
@@ -165,8 +231,8 @@ export default function BuatSesiPage({
           <h1 className="page-title">{sessionToEdit ? 'Edit sesi game' : 'Buat sesi game'}</h1>
           <p>
             {sessionToEdit
-              ? `Sesuaikan detail untuk sesi “${sessionToEdit.nama}”.`
-              : 'Tentukan kuis, kelas, jadwal, dan cara sesi dimainkan.'}
+              ? `Sesuaikan detail, template, dan durasi soal untuk sesi “${sessionToEdit.nama}”.`
+              : 'Tentukan bank soal, kelas, template game (termasuk Rebut Sawah), dan waktu per soal.'}
           </p>
         </div>
         <span className={`session-editor-status ${sessionToEdit ? `status-${sessionToEdit.status}` : ''}`}>
@@ -176,6 +242,7 @@ export default function BuatSesiPage({
 
       <div className="session-editor-layout">
         <div className="session-editor-main">
+          {/* 01. Detail sesi */}
           <section className="session-editor-panel">
             <div className="session-editor-section-heading">
               <span className="session-editor-step">01</span>
@@ -192,8 +259,8 @@ export default function BuatSesiPage({
                 className="field-input"
                 value={nama}
                 onChange={(event) => setNama(event.target.value)}
-                placeholder="Contoh: Kuis pemanasan Bab 3"
-                maxLength={70}
+                placeholder="Contoh: Rebut Sawah Bab 3"
+                maxLength={100}
               />
             </div>
 
@@ -203,52 +270,55 @@ export default function BuatSesiPage({
                 <select
                   id="session-class"
                   className="field-select"
-                  value={kelas}
-                  onChange={(event) => setKelas(event.target.value)}
+                  value={kelasId}
+                  onChange={(event) => setKelasId(event.target.value)}
+                  disabled={loadingClasses}
                 >
-                  {KELAS_OPTIONS.map((option) => (
-                    <option key={option} value={option}>{option}</option>
+                  <option value="">{loadingClasses ? 'Memuat kelas…' : 'Pilih kelas…'}</option>
+                  {classes.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama} ({k.jumlahSiswa ?? 0} siswa)
+                    </option>
                   ))}
                 </select>
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="session-chapter">Materi / bab</label>
-                <select
-                  id="session-chapter"
-                  className="field-select"
-                  value={bab}
-                  onChange={(event) => setBab(event.target.value)}
-                >
-                  {BAB_OPTIONS.map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                  <option value="Semua Bab · Campuran">Semua Bab · Campuran</option>
-                </select>
+                <label className="field-label" htmlFor="session-schedule-inline">Jadwal (opsional)</label>
+                <input
+                  id="session-schedule-inline"
+                  type="datetime-local"
+                  className="field-input"
+                  value={jadwal}
+                  onChange={(event) => setJadwal(event.target.value)}
+                />
               </div>
             </div>
           </section>
 
+          {/* 02. Pilih Bank Soal / Kuis */}
           <section className="session-editor-panel">
             <div className="session-editor-section-heading">
               <span className="session-editor-step">02</span>
               <div>
-                <h2>Pilih kuis</h2>
-                <p>Kuis menentukan template game dan kumpulan soal sesi.</p>
+                <h2>Pilih kuis (Bank Soal)</h2>
+                <p>Hanya bank soal aktif yang ditampilkan.</p>
               </div>
             </div>
 
             <div className="session-editor-quiz-grid">
-              {quizzes.map((quiz) => {
-                const isSelected = quiz.id === templateId
-                const quizQuestionCount = questions.filter(
-                  (question) => question.quizId === quiz.id,
-                ).length
+              {activeQuizzes.map((quiz) => {
+                const isSelected = quiz.id === activeQuiz.id
+                const quizQuestionCount =
+                  questions.filter((question) => question.quizId === quiz.id).length ||
+                  quiz.jumlahSoal ||
+                  0
                 return (
                   <button
                     key={quiz.id}
                     type="button"
+                    disabled={quizQuestionCount === 0 && !isSelected}
                     className={`session-editor-quiz-card ${isSelected ? 'selected' : ''} quiz-${quiz.accent || 'gradient'}`}
-                    onClick={() => handleTemplateSelect(quiz)}
+                    onClick={() => handleQuizSelect(quiz)}
                   >
                     <span className="session-editor-quiz-top">
                       <span className="session-editor-quiz-icon"><Gamepad2 size={17} /></span>
@@ -257,7 +327,8 @@ export default function BuatSesiPage({
                     <strong>{quiz.name}</strong>
                     <span className="session-editor-quiz-description">{quiz.shortDesc}</span>
                     <span className="session-editor-quiz-count">
-                      <ClipboardList size={13} /> {quizQuestionCount} soal tersedia
+                      <ClipboardList size={13} />{' '}
+                      {quizQuestionCount === 0 ? 'Belum ada soal' : `${quizQuestionCount} soal tersedia`}
                     </span>
                   </button>
                 )
@@ -265,9 +336,45 @@ export default function BuatSesiPage({
             </div>
           </section>
 
+          {/* 03. Template Game (Speed Clash & Rebut Sawah) */}
           <section className="session-editor-panel">
             <div className="session-editor-section-heading">
               <span className="session-editor-step">03</span>
+              <div>
+                <h2>Template game</h2>
+                <p>Pilih Speed Clash atau Rebut Sawah (papan petak 5×5 antar tim).</p>
+              </div>
+            </div>
+
+            <div className="session-editor-mode-grid">
+              {TEMPLATE_OPTIONS.map((tpl) => {
+                const Icon = tpl.icon
+                const isSelected = template === tpl.id
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className={`session-editor-mode-card ${isSelected ? 'selected' : ''}`}
+                    onClick={() => setTemplate(tpl.id)}
+                  >
+                    <span className={`session-editor-mode-icon ${tpl.id === 'rebut_sawah' ? 'arena' : 'practice'}`}>
+                      <Icon size={18} />
+                    </span>
+                    <span>
+                      <strong>{tpl.nama}</strong>
+                      <small>{tpl.desc}</small>
+                    </span>
+                    {isSelected && <Check size={16} />}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* 04. Mode permainan */}
+          <section className="session-editor-panel">
+            <div className="session-editor-section-heading">
+              <span className="session-editor-step">04</span>
               <div>
                 <h2>Mode permainan</h2>
                 <p>Pilih alur bermain yang sesuai dengan kegiatan kelas.</p>
@@ -281,7 +388,7 @@ export default function BuatSesiPage({
                 onClick={() => setMode('latihan')}
               >
                 <span className="session-editor-mode-icon practice"><Users size={18} /></span>
-                <span><strong>Latihan</strong><small>Semua siswa bermain sampai akhir.</small></span>
+                <span><strong>Latihan</strong><small>Tanpa eliminasi, fokus belajar.</small></span>
                 {mode === 'latihan' && <Check size={16} />}
               </button>
               <button
@@ -290,20 +397,21 @@ export default function BuatSesiPage({
                 onClick={() => setMode('arena')}
               >
                 <span className="session-editor-mode-icon arena"><Sparkles size={18} /></span>
-                <span><strong>Arena</strong><small>Mode kompetitif dengan eliminasi.</small></span>
+                <span><strong>Arena</strong><small>Kompetisi penuh antar tim.</small></span>
                 {mode === 'arena' && <Check size={16} />}
               </button>
             </div>
           </section>
         </div>
 
+        {/* ASIDE: Jumlah soal, Waktu per soal (detik), Ringkasan */}
         <aside className="session-editor-aside">
           <section className="session-editor-panel session-editor-settings">
             <div className="session-editor-section-heading compact">
               <span className="session-editor-step"><Clock3 size={15} /></span>
               <div>
-                <h2>Atur sesi</h2>
-                <p>Jumlah soal dan waktu pelaksanaan.</p>
+                <h2>Atur soal & waktu</h2>
+                <p>Jumlah soal dan detik per soal saat bermain.</p>
               </div>
             </div>
 
@@ -312,55 +420,78 @@ export default function BuatSesiPage({
               <input
                 id="session-question-count"
                 type="number"
-                min={Math.min(10, questionPool.length || 10)}
-                max={questionPool.length || 10}
+                min={1}
+                max={maxQuestions || 100}
                 className="field-input"
                 value={jumlahSoal}
                 onChange={(event) => setJumlahSoal(event.target.value)}
               />
-              <div className="session-editor-presets">
-                {[10, 12, 15, 20].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={questionPool.length > 0 && questionPool.length < preset}
-                    className={Number(jumlahSoal) === preset ? 'active' : ''}
-                    onClick={() => setJumlahSoal(preset)}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
               <span className="session-editor-help">
-                {questionPool.length} soal tersedia dari bank soal.
+                Maksimal {maxQuestions} soal dari kuis ini.
               </span>
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="session-schedule">Tanggal dan waktu</label>
+              <label className="field-label" htmlFor="session-duration">
+                <Timer size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                Waktu per soal (detik)
+              </label>
               <input
-                id="session-schedule"
-                type="datetime-local"
+                id="session-duration"
+                type="number"
+                min={5}
+                max={300}
+                placeholder="Ikuti durasi tiap soal"
                 className="field-input"
-                value={jadwal}
-                onChange={(event) => setJadwal(event.target.value)}
+                value={durasiDetik}
+                onChange={(event) => setDurasiDetik(event.target.value)}
               />
-              <span className="session-editor-help">Kosongkan jika sesi belum dijadwalkan.</span>
+              <div className="session-editor-presets">
+                <button
+                  type="button"
+                  className={String(durasiDetik).trim() === '' ? 'active' : ''}
+                  onClick={() => setDurasiDetik('')}
+                >
+                  Default
+                </button>
+                {TIMER_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={Number(durasiDetik) === preset ? 'active' : ''}
+                    onClick={() => setDurasiDetik(String(preset))}
+                  >
+                    {preset}s
+                  </button>
+                ))}
+              </div>
+              <span className="session-editor-help">
+                Kosongkan untuk memakai durasi bawaan tiap soal, atau isi 5–300 detik untuk menyeragamkan semua soal.
+              </span>
             </div>
           </section>
 
-          <section className={`session-editor-preview quiz-${activeTemplate.accent || 'gradient'}`}>
+          <section className={`session-editor-preview quiz-${activeQuiz.accent || 'gradient'}`}>
             <div className="session-editor-preview-label"><Sparkles size={13} /> RINGKASAN</div>
             <h2>{nama.trim() || 'Nama sesi game'}</h2>
-            <p>{activeTemplate.name} · {mode === 'arena' ? 'Arena' : 'Latihan'}</p>
+            <p>
+              {template === 'rebut_sawah' ? 'Rebut Sawah (5×5)' : 'Speed Clash'} ·{' '}
+              {mode === 'arena' ? 'Arena' : 'Latihan'}
+            </p>
             <div className="session-editor-preview-row">
-              <Users size={15} /><span>{kelas}</span>
+              <Users size={15} /><span>{selectedClass?.nama || 'Pilih kelas'}</span>
             </div>
             <div className="session-editor-preview-row">
               <CalendarDays size={15} /><span>{formatSchedule(jadwal)}</span>
             </div>
             <div className="session-editor-preview-row">
-              <ClipboardList size={15} /><span>{questionCount} soal · {bab}</span>
+              <ClipboardList size={15} /><span>{jumlahSoal} soal · {activeQuiz.name}</span>
+            </div>
+            <div className="session-editor-preview-row">
+              <Timer size={15} />
+              <span>
+                {String(durasiDetik).trim() ? `${durasiDetik} detik per soal` : 'Durasi mengikuti tiap soal'}
+              </span>
             </div>
           </section>
         </aside>
@@ -386,13 +517,24 @@ export default function BuatSesiPage({
           <button
             type="button"
             className={sessionToEdit ? 'btn-primary-blue' : 'btn-pink'}
-            onClick={() => saveSession(sessionToEdit ? sessionToEdit.status : 'ongoing', true)}
+            onClick={() =>
+              saveSession(
+                sessionToEdit && sessionToEdit.status !== 'draft'
+                  ? sessionToEdit.status
+                  : 'scheduled',
+                true,
+              )
+            }
           >
             <MonitorPlay size={16} />
-            {sessionToEdit ? 'Simpan & mulai' : 'Mulai di SmartBoard'}
+            {sessionToEdit ? 'Simpan & buka' : 'Simpan & buka SmartBoard'}
           </button>
           {sessionToEdit && (
-            <button type="button" className="btn-primary-blue" onClick={() => saveSession(sessionToEdit.status)}>
+            <button
+              type="button"
+              className="btn-primary-blue"
+              onClick={() => saveSession(sessionToEdit.status)}
+            >
               Simpan perubahan
             </button>
           )}

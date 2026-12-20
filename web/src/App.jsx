@@ -27,13 +27,15 @@ import {
   ambilDaftarKuis,
   ambilDaftarSoal,
   ambilDaftarSesi,
+  ambilDaftarKelas,
   simpanSoal as apiSimpanSoal,
   hapusSoal as apiHapusSoal,
   simpanKuis as apiSimpanKuis,
-  hapusKuis as apiHapusKuis,
+  arsipKuis as apiArsipKuis,
   buatSesi as apiBuatSesi,
   ubahSesi as apiUbahSesi,
-  hapusSesi as apiHapusSesi,
+  duplikatSesi as apiDuplikatSesi,
+  arsipSesi as apiArsipSesi,
 } from './services/api'
 import {
   APP_SETTINGS_STORAGE_KEY,
@@ -82,6 +84,7 @@ export default function App() {
     return INITIAL_SESSIONS
   })
   const [appSettings, setAppSettings] = useState(loadAppSettings)
+  const [classes, setClasses] = useState([])
 
   const location = useLocation()
   const navigate = useNavigate()
@@ -92,26 +95,32 @@ export default function App() {
       ? 'login'
       : initialRoute.page,
   )
-  const [smartboardScreen, setSmartboardScreen] = useState(initialRoute.arenaScreen || 'host')
+  const [smartboardScreen, setSmartboardScreen] = useState(initialRoute.arenaScreen || 'beranda')
+  const [smartboardKodeRoom, setSmartboardKodeRoom] = useState(initialRoute.kodeRoom || '')
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => PAKAI_DUMMY || Boolean(localStorage.getItem('token')),
   )
 
   // Sinkronkan perubahan URL browser <-> state activePage
   useEffect(() => {
-    const targetPath =
-      activePage === 'smartboard'
-        ? smartboardScreen === 'login'
-          ? '/arena'
-          : smartboardScreen === 'beranda'
-            ? '/arena/beranda'
-            : '/arena/host'
-        : PAGE_TO_PATH[activePage] || '/guru/bank-soal'
+    let targetPath
+    if (activePage === 'smartboard') {
+      if (smartboardScreen === 'login') targetPath = '/arena'
+      else if (smartboardScreen === 'speed' && smartboardKodeRoom) {
+        targetPath = `/arena/speed/${encodeURIComponent(smartboardKodeRoom)}`
+      } else if (smartboardScreen === 'sawah' && smartboardKodeRoom) {
+        targetPath = `/arena/sawah/${encodeURIComponent(smartboardKodeRoom)}`
+      } else {
+        targetPath = '/arena/beranda'
+      }
+    } else {
+      targetPath = PAGE_TO_PATH[activePage] || '/guru/bank-soal'
+    }
 
     if (location.pathname !== targetPath) {
       navigate(targetPath, { replace: false })
     }
-  }, [activePage, smartboardScreen, navigate, location.pathname])
+  }, [activePage, smartboardScreen, smartboardKodeRoom, navigate, location.pathname])
   const [selectedQuizId, setSelectedQuizId] = useState(() => quizzes[0]?.id || '')
   const [studentQuizId, setStudentQuizId] = useState(null)
   const [activeSession, setActiveSession] = useState(null)
@@ -219,17 +228,20 @@ export default function App() {
   const loadBackendData = useCallback(async () => {
     if (PAKAI_DUMMY || !localStorage.getItem('token')) return
     try {
-      const [apiQuizzes, apiQuestions, apiSessions] = await Promise.all([
-        ambilDaftarKuis(),
+      const [apiQuizzes, apiQuestions, apiSessions, apiClasses] = await Promise.all([
+        ambilDaftarKuis('semua'),
         ambilDaftarSoal(),
-        ambilDaftarSesi(),
+        ambilDaftarSesi('', 'semua'),
+        ambilDaftarKelas(),
       ])
       if (Array.isArray(apiQuizzes)) {
         setQuizzes(apiQuizzes)
-        if (apiQuizzes[0]?.id) setSelectedQuizId(apiQuizzes[0].id)
+        const firstActive = apiQuizzes.find((q) => !q.diarsipkan)
+        if (firstActive?.id) setSelectedQuizId(firstActive.id)
       }
       if (Array.isArray(apiQuestions)) setQuestions(apiQuestions)
       if (Array.isArray(apiSessions)) setSessions(apiSessions)
+      if (Array.isArray(apiClasses)) setClasses(apiClasses)
     } catch (err) {
       if (!localStorage.getItem('token')) {
         setIsAuthenticated(false)
@@ -260,8 +272,9 @@ export default function App() {
   }
 
   const handleNavigate = (pageId) => {
-    if (pageId === 'smartboard-login') {
-      setSmartboardScreen('login')
+    if (pageId === 'smartboard-login' || pageId === 'smartboard') {
+      setSmartboardKodeRoom('')
+      setSmartboardScreen(isAuthenticated ? 'beranda' : 'login')
       setActivePage('smartboard')
       return
     }
@@ -342,21 +355,40 @@ export default function App() {
     const quiz = quizzes.find((item) => item.id === quizId)
     if (!quiz) return
 
+    let archivedQuiz = { ...quiz, diarsipkan: true, badge: 'Diarsipkan' }
     try {
-      await apiHapusKuis(quizId)
+      archivedQuiz = await apiArsipKuis(quizId, true)
     } catch (err) {
-      showToast(err.message || 'Gagal menghapus kuis.')
+      showToast(err.message || 'Gagal mengarsipkan bank soal.')
       return
     }
 
-    setQuizzes((current) => current.filter((item) => item.id !== quizId))
-    setQuestions((current) => current.filter((question) => question.quizId !== quizId))
-    setSessions((current) => current.filter((session) => session.quizId !== quizId))
+    setQuizzes((current) =>
+      current.map((item) => (item.id === quizId ? { ...item, ...archivedQuiz, diarsipkan: true, badge: 'Diarsipkan' } : item)),
+    )
     if (selectedQuizId === quizId) {
-      setSelectedQuizId(quizzes.find((item) => item.id !== quizId)?.id || '')
+      setSelectedQuizId(quizzes.find((item) => item.id !== quizId && !item.diarsipkan)?.id || '')
     }
     setActivePage('dashboard')
-    showToast(`Kuis ${quiz.name} dan soal-soalnya dihapus.`)
+    showToast(`Bank soal "${quiz.name}" berhasil diarsipkan.`)
+  }
+
+  const handleRestoreQuiz = async (quizId) => {
+    const quiz = quizzes.find((item) => item.id === quizId)
+    if (!quiz) return
+
+    let restoredQuiz = { ...quiz, diarsipkan: false }
+    try {
+      restoredQuiz = await apiArsipKuis(quizId, false)
+    } catch (err) {
+      showToast(err.message || 'Gagal memulihkan bank soal.')
+      return
+    }
+
+    setQuizzes((current) =>
+      current.map((item) => (item.id === quizId ? { ...item, ...restoredQuiz, diarsipkan: false } : item)),
+    )
+    showToast(`Bank soal "${quiz.name}" berhasil dipulihkan.`)
   }
 
   const handleAddQuestionForQuiz = (quizId) => {
@@ -397,36 +429,25 @@ export default function App() {
     showToast(`Sesi ${mergedSession.nama} berhasil disimpan.`)
   }
 
-  const handleStartSession = (session) => {
-    const template = quizzes.find((quiz) => quiz.id === session.quizId)
-    if (!template) {
-      showToast('Kuis untuk sesi ini tidak ditemukan. Edit sesi dan pilih kuis yang tersedia.')
-      return
-    }
-    const questionsById = (session.questionIds || [])
-      .map((questionId) => questions.find((question) => question.id === questionId))
-      .filter(Boolean)
-    const sessionQuestions = questionsById.length
-      ? questionsById
-      : questions.filter((question) => question.quizId === session.quizId).slice(0, session.jumlahSoal)
-    if (!sessionQuestions.length) {
-      showToast('Kuis ini belum memiliki soal. Tambahkan soal sebelum memulai sesi.')
-      return
+  const handleStartSession = async (session) => {
+    let targetSession = session
+    if (!PAKAI_DUMMY && session.status !== 'ongoing' && /^\d+$/.test(String(session.id))) {
+      try {
+        targetSession = await apiUbahSesi(session.id, { status: 'ongoing' })
+      } catch (err) {
+        showToast(err.message || 'Gagal memulai sesi.')
+        return
+      }
     }
 
+    const merged = { ...session, ...targetSession, status: 'ongoing' }
     setSessions((current) =>
-      current.map((item) => (item.id === session.id ? { ...item, status: 'ongoing' } : item)),
+      current.map((item) => (item.id === merged.id ? merged : item)),
     )
-    setActiveSession({
-      sessionId: session.id,
-      kelas: session.kelas,
-      bab: session.bab,
-      jumlahSoal: sessionQuestions.length,
-      template,
-      mode: session.mode,
-      questions: sessionQuestions,
-    })
-    setSmartboardScreen('host')
+    setActiveSession(merged)
+    // Arahkan ke halaman Pilih Sesi SmartBoard (/arena/beranda), bukan langsung masuk ke game.
+    setSmartboardKodeRoom('')
+    setSmartboardScreen('beranda')
     setActivePage('smartboard')
   }
 
@@ -438,7 +459,18 @@ export default function App() {
     setActivePage('edit-sesi-form')
   }
 
-  const handleDuplicateSession = (session) => {
+  const handleDuplicateSession = async (session) => {
+    if (!PAKAI_DUMMY && /^\d+$/.test(String(session.id))) {
+      try {
+        const duplicate = await apiDuplikatSesi(session.id)
+        setSessions((current) => [duplicate, ...current])
+        showToast(`Sesi ${duplicate.nama} digandakan sebagai draf.`)
+        return
+      } catch (err) {
+        showToast(err.message || 'Gagal menduplikasi sesi.')
+        return
+      }
+    }
     const duplicate = {
       ...session,
       id: `session-${Date.now()}`,
@@ -450,17 +482,50 @@ export default function App() {
     showToast(`Sesi ${duplicate.nama} dibuat sebagai draf.`)
   }
 
-  const handleDeleteSession = async (sessionId) => {
+  const handleArchiveSession = async (sessionId) => {
     try {
-      await apiHapusSesi(sessionId)
+      const archived = await apiArsipSesi(sessionId, true)
+      setSessions((current) =>
+        current.map((session) =>
+          session.id === sessionId ? { ...session, ...archived, diarsipkan: true } : session,
+        ),
+      )
+      showToast('Sesi berhasil diarsipkan.')
     } catch (err) {
       if (!PAKAI_DUMMY) {
-        showToast(err.message || 'Gagal menghapus sesi di database.')
+        showToast(err.message || 'Gagal mengarsipkan sesi di database.')
         return
       }
+      setSessions((current) =>
+        current.map((session) =>
+          session.id === sessionId ? { ...session, diarsipkan: true } : session,
+        ),
+      )
+      showToast('Sesi berhasil diarsipkan.')
     }
-    setSessions((current) => current.filter((session) => session.id !== sessionId))
-    showToast('Sesi berhasil dihapus.')
+  }
+
+  const handleRestoreSession = async (sessionId) => {
+    try {
+      const restored = await apiArsipSesi(sessionId, false)
+      setSessions((current) =>
+        current.map((session) =>
+          session.id === sessionId ? { ...session, ...restored, diarsipkan: false } : session,
+        ),
+      )
+      showToast('Sesi berhasil dipulihkan.')
+    } catch (err) {
+      if (!PAKAI_DUMMY) {
+        showToast(err.message || 'Gagal memulihkan sesi di database.')
+        return
+      }
+      setSessions((current) =>
+        current.map((session) =>
+          session.id === sessionId ? { ...session, diarsipkan: false } : session,
+        ),
+      )
+      showToast('Sesi berhasil dipulihkan.')
+    }
   }
 
   const handleCompleteSession = async (sessionId) => {
@@ -495,22 +560,20 @@ export default function App() {
     return (
       <>
         <SmartBoardView
-          questions={questions}
-          quizzes={quizzes}
-          preferences={appSettings.game}
           initialScreen={smartboardScreen}
-          sessionConfig={activeSession}
-          onSelectSession={(cfg) => setActiveSession(cfg)}
-          onSessionFinished={() => handleCompleteSession(activeSession?.sessionId)}
-          onSessionStarted={() => {
-            if (!activeSession?.sessionId) return
-            setSessions((current) =>
-              current.map((session) =>
-                session.id === activeSession.sessionId ? { ...session, status: 'ongoing' } : session,
-              ),
-            )
+          kodeRoom={smartboardKodeRoom}
+          onNavigateArena={(nextScreen, nextKode = '') => {
+            setSmartboardKodeRoom(nextKode)
+            setSmartboardScreen(nextScreen)
           }}
-          onExitToTeacher={() => setActivePage(activeSession?.sessionId ? 'buat-sesi' : 'dashboard')}
+          onSessionStatusChanged={loadBackendData}
+          onLogoutSuccess={() => {
+            setIsAuthenticated(false)
+          }}
+          onExitToTeacher={() => {
+            loadBackendData()
+            setActivePage(activeSession?.id ? 'buat-sesi' : 'dashboard')
+          }}
         />
         {toast && (
           <div className="toast-banner" role="status">
@@ -577,6 +640,7 @@ export default function App() {
                 setSelectedQuizId(quizId)
                 setActivePage('hapus-kuis')
               }}
+              onRestoreQuiz={handleRestoreQuiz}
             />
           )}
 
@@ -595,7 +659,7 @@ export default function App() {
           {activePage === 'tambah-soal' && (
             <TambahSoalPage
               questions={questions}
-              quizzes={quizzes}
+              quizzes={quizzes.filter((quiz) => !quiz.diarsipkan)}
               defaultQuizId={selectedQuizId}
               defaultDuration={appSettings.game.defaultDuration}
               onAddQuestion={handleAddQuestion}
@@ -611,12 +675,16 @@ export default function App() {
               quizzes={quizzes}
               onCreate={() => {
                 setSelectedSessionId(null)
-                setSelectedQuizId((current) => current || quizzes[0]?.id || '')
+                setSelectedQuizId((current) => {
+                  const found = quizzes.find((q) => q.id === current && !q.diarsipkan)
+                  return found?.id || quizzes.find((q) => !q.diarsipkan)?.id || ''
+                })
                 setActivePage('buat-sesi-form')
               }}
               onEdit={handleEditSession}
               onDuplicate={handleDuplicateSession}
-              onDelete={handleDeleteSession}
+              onArchive={handleArchiveSession}
+              onRestore={handleRestoreSession}
               onStart={handleStartSession}
             />
           )}
@@ -625,6 +693,7 @@ export default function App() {
             <BuatSesiPage
               questions={questions}
               quizzes={quizzes}
+              classes={classes}
               defaultMode={appSettings.game.defaultMode}
               selectedQuizId={selectedQuizId}
               sessionToEdit={sessions.find((session) => session.id === selectedSessionId)}

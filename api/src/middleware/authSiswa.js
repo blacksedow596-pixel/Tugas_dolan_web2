@@ -1,21 +1,21 @@
-import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken';
+import { gagal } from '../utils/respon.js';
 
+// Endpoint 🔑: butuh header "Authorization: Bearer <token siswa>".
 export function authSiswa(req, res, next) {
-  const header = req.headers.authorization || ''
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null
-
-  if (!token) {
-    return res.status(401).json({ data: null, pesan: 'Token siswa diperlukan' })
+  const header = req.headers.authorization || '';
+  const [jenis, token] = header.split(' ');
+  if (jenis !== 'Bearer' || !token) {
+    return gagal(res, 'Silakan masuk terlebih dahulu', 401);
   }
-
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret')
-    if (payload.role !== 'siswa') {
-      return res.status(403).json({ data: null, pesan: 'Akses khusus siswa' })
+    const isi = jwt.verify(token, process.env.JWT_SECRET);
+    if (isi.peran !== 'siswa') {
+      return gagal(res, 'Token ini bukan token siswa', 401);
     }
-    req.siswa = payload
-    next()
+    req.siswa = { id: isi.id, kelasId: isi.kelasId };
+    next();
   } catch {
-    return res.status(401).json({ data: null, pesan: 'Token siswa tidak valid atau kedaluwarsa' })
+    return gagal(res, 'Sesi masuk tidak valid atau kedaluwarsa, silakan masuk ulang', 401);
   }
 }
