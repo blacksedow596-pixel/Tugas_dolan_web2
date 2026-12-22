@@ -24,11 +24,13 @@ import { INITIAL_SESSIONS } from './data/sessionsData'
 import {
   PAKAI_DUMMY,
   logoutGuru,
+  ambilGuruTersimpan,
   ambilDaftarKuis,
   ambilDaftarSoal,
   ambilDaftarSesi,
   ambilDaftarKelas,
   simpanSoal as apiSimpanSoal,
+  ubahSoal as apiUbahSoal,
   hapusSoal as apiHapusSoal,
   simpanKuis as apiSimpanKuis,
   arsipKuis as apiArsipKuis,
@@ -100,6 +102,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(
     () => PAKAI_DUMMY || Boolean(localStorage.getItem('token')),
   )
+  const [teacher, setTeacher] = useState(() => ambilGuruTersimpan())
 
   // Sinkronkan perubahan URL browser <-> state activePage
   useEffect(() => {
@@ -118,7 +121,7 @@ export default function App() {
     }
 
     if (location.pathname !== targetPath) {
-      navigate(targetPath, { replace: false })
+      navigate(targetPath, { replace: activePage === 'login' })
     }
   }, [activePage, smartboardScreen, smartboardKodeRoom, navigate, location.pathname])
   const [selectedQuizId, setSelectedQuizId] = useState(() => quizzes[0]?.id || '')
@@ -255,16 +258,21 @@ export default function App() {
     loadBackendData()
   }, [loadBackendData])
 
-  const handleLoginSuccess = async () => {
+  const handleLoginSuccess = async (result) => {
     setIsAuthenticated(true)
+    setTeacher(result?.guru || ambilGuruTersimpan())
     await loadBackendData()
-    setActivePage('dashboard')
-    showToast('Berhasil masuk ke database MySQL!')
+    setActivePage('beranda')
+    showToast(`Selamat datang, ${result?.guru?.nama || 'Guru'}!`)
   }
 
   const handleLogout = () => {
     logoutGuru()
+    localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(QUIZZES_STORAGE_KEY)
+    localStorage.removeItem(SESSIONS_STORAGE_KEY)
     setIsAuthenticated(false)
+    setTeacher(null)
     if (!PAKAI_DUMMY) {
       setActivePage('login')
     }
@@ -288,7 +296,7 @@ export default function App() {
         savedQuestion = await apiSimpanSoal(newQ)
       } catch (err) {
         showToast(err.message || 'Gagal menyimpan soal ke server.')
-        return
+        return false
       }
     } else {
       await apiSimpanSoal(newQ)
@@ -296,6 +304,24 @@ export default function App() {
     setQuestions((prev) => [savedQuestion, ...prev])
     const tpl = quizzes.find((t) => t.id === savedQuestion.quizId)
     showToast(`Soal baru ditambahkan ke ${tpl ? tpl.name : 'bank soal'}!`)
+    return true
+  }
+
+  const handleUpdateQuestion = async (id, updatedQ) => {
+    let savedQuestion = { id, ...updatedQ }
+    if (!PAKAI_DUMMY) {
+      try {
+        savedQuestion = await apiUbahSoal(id, updatedQ)
+      } catch (err) {
+        showToast(err.message || 'Gagal memperbarui soal di server.')
+        return false
+      }
+    } else {
+      await apiUbahSoal(id, updatedQ)
+    }
+    setQuestions((prev) => prev.map((q) => (q.id === id ? savedQuestion : q)))
+    showToast('Perubahan soal berhasil disimpan.')
+    return true
   }
 
   const handleDeleteQuestion = async (id) => {
@@ -567,8 +593,14 @@ export default function App() {
             setSmartboardScreen(nextScreen)
           }}
           onSessionStatusChanged={loadBackendData}
+          onLoginSuccess={() => {
+            setIsAuthenticated(true)
+            setTeacher(ambilGuruTersimpan())
+            loadBackendData()
+          }}
           onLogoutSuccess={() => {
             setIsAuthenticated(false)
+            setTeacher(null)
           }}
           onExitToTeacher={() => {
             loadBackendData()
@@ -618,14 +650,22 @@ export default function App() {
           activePage={activePage}
           onNavigate={handleNavigate}
           onLogout={handleLogout}
-          totalQuestions={questions.length}
+          teacherName={teacher?.nama}
+          totalQuestions={questions.filter((q) => quizzes.some((k) => k.id === q.quizId && !k.diarsipkan)).length}
           mobileOpen={mobileOpen}
           onCloseMobile={() => setMobileOpen(false)}
         />
 
         <main className="main-area">
           {activePage === 'beranda' && (
-            <BerandaPage questions={questions} quizzes={quizzes} onNavigate={handleNavigate} />
+            <BerandaPage
+              questions={questions}
+              quizzes={quizzes}
+              sessions={sessions}
+              classes={classes}
+              teacherName={teacher?.nama || 'Guru'}
+              onNavigate={handleNavigate}
+            />
           )}
 
           {activePage === 'dashboard' && (
@@ -663,6 +703,7 @@ export default function App() {
               defaultQuizId={selectedQuizId}
               defaultDuration={appSettings.game.defaultDuration}
               onAddQuestion={handleAddQuestion}
+              onUpdateQuestion={handleUpdateQuestion}
               onDeleteQuestion={handleDeleteQuestion}
               onBack={() => setActivePage('dashboard')}
               onNotify={showToast}
@@ -695,6 +736,7 @@ export default function App() {
               quizzes={quizzes}
               classes={classes}
               defaultMode={appSettings.game.defaultMode}
+              defaultDuration={appSettings.game.defaultDuration}
               selectedQuizId={selectedQuizId}
               sessionToEdit={sessions.find((session) => session.id === selectedSessionId)}
               onBack={() => setActivePage('buat-sesi')}
@@ -721,16 +763,29 @@ export default function App() {
           )}
 
           {activePage === 'kelas' && (
-            <KelasPage onNavigate={handleNavigate} onNotify={showToast} />
+            <KelasPage
+              onNavigate={handleNavigate}
+              onNotify={showToast}
+              onClassesChanged={loadBackendData}
+            />
           )}
 
           {activePage === 'laporan' && (
-            <LaporanPage questions={questions} quizzes={quizzes} sessions={sessions} />
+            <LaporanPage
+              questions={questions}
+              quizzes={quizzes}
+              sessions={sessions}
+              classes={classes}
+            />
           )}
 
           {activePage === 'pengaturan' && (
             <PengaturanPage
               settings={appSettings}
+              teacher={teacher}
+              onProfileUpdated={(updatedGuru) => {
+                setTeacher(updatedGuru)
+              }}
               onUpdate={setAppSettings}
               onResetBank={handleResetBank}
               onNotify={showToast}

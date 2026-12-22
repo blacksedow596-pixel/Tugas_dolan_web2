@@ -42,10 +42,13 @@ export async function ubah(req, res) {
 
 export async function hapus(req, res) {
   const id = ambilId(req.params.id, 'ID kelas');
-  pastikanMilik(await Kelas.cariById(id), req.guru.id, 'Kelas');
+  const kelas = pastikanMilik(await Kelas.cariById(id), req.guru.id, 'Kelas');
   const pemakaian = await Sesi.hitungPemakaian('kelas', id);
   if (pemakaian.total > 0) {
     return gagal(res, `Kelas masih dipakai ${pemakaian.total} sesi. Hapus sesinya terlebih dahulu.`, 409);
+  }
+  if (Number(kelas.jumlahSiswa) > 0) {
+    return gagal(res, `Kelas masih memiliki ${kelas.jumlahSiswa} siswa. Pindahkan atau hapus siswa terlebih dahulu.`, 409);
   }
   await Kelas.hapus(id, req.guru.id);
   return ok(res, null, 'Kelas dihapus');

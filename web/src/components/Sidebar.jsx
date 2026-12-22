@@ -16,6 +16,7 @@ export default function Sidebar({
   onNavigate,
   onLogout,
   totalQuestions,
+  teacherName,
   mobileOpen,
   onCloseMobile,
 }) {
@@ -38,11 +39,11 @@ export default function Sidebar({
   return (
     <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
       <div>
-        <div className="brand-box" onClick={() => handleNav('dashboard')}>
+        <div className="brand-box" onClick={() => handleNav('beranda')}>
           <div className="brand-mark">D</div>
           <div>
             <div className="brand-title">Dolan</div>
-            <div className="brand-sub">Arena Guru</div>
+            <div className="brand-sub">{teacherName || 'Arena Guru'}</div>
           </div>
         </div>
 

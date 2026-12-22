@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -6,13 +6,10 @@ import {
   Download,
   FileText,
   Lightbulb,
+  Trophy,
   Users,
 } from 'lucide-react'
-import {
-  CLASS_ROSTER,
-  KELAS_OPTIONS,
-  STUDENT_LEADERBOARD,
-} from '../data/questionsData'
+import { ambilDetailSesi, ambilLaporanKelas } from '../services/api'
 
 const BLOOM_LEVELS = [
   { id: 'C1', color: '#6359C9' },
@@ -23,12 +20,29 @@ const BLOOM_LEVELS = [
   { id: 'C6', color: '#E5DFFC' },
 ]
 
-const DIFFICULTY_ORDER = { Sulit: 0, Sedang: 1, Mudah: 2 }
+const TEAM_LABELS = {
+  A: 'Komering',
+  B: 'Ogan',
+  C: 'Lematang',
+  D: 'Musi',
+}
 
 function getMonthKey(value) {
+  if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+function getMonthRange(monthKey) {
+  if (!monthKey || monthKey === 'all') return {}
+  const [y, m] = monthKey.split('-').map(Number)
+  if (!y || !m) return {}
+  const lastDay = new Date(y, m, 0).getDate()
+  return {
+    dari: `${y}-${String(m).padStart(2, '0')}-01`,
+    sampai: `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+  }
 }
 
 function formatMonth(monthKey) {
@@ -39,22 +53,10 @@ function formatMonth(monthKey) {
     : date.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 }
 
-function getBloomLevel(question) {
-  return question?.bloom?.match(/C[1-6]/i)?.[0]?.toUpperCase() || ''
-}
-
-function getAccuracy(student) {
-  const accuracy = Number.parseFloat(String(student.akurasi).replace('%', ''))
-  return Number.isFinite(accuracy) ? accuracy : null
-}
-
-function getInitialPeriod(sessions) {
-  const completedMonths = sessions
-    .filter((session) => session.status === 'completed')
-    .map((session) => getMonthKey(session.jadwal))
-    .filter(Boolean)
-    .sort()
-  return completedMonths[completedMonths.length - 1] || getMonthKey(new Date())
+function clampPct(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return 0
+  return Math.max(0, Math.min(100, Math.round(num)))
 }
 
 function downloadCsv(filename, rows) {
@@ -76,86 +78,275 @@ function downloadCsv(filename, rows) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export default function LaporanPage({ questions, quizzes, sessions }) {
-  const [selectedClass, setSelectedClass] = useState('all')
+function aggregateReports(reports) {
+  const bloomMap = Object.fromEntries(
+    BLOOM_LEVELS.map((l) => [l.id, { bloom: l.id, jumlahJawaban: 0, benar: 0, akurasi: 0 }]),
+  )
+  let jumlahSesi = 0
+  let totalSiswa = 0
+  let totalJawaban = 0
+  let totalBenar = 0
+  let siswaBerpartisipasi = 0
+  let jawabanHots = 0
+  let benarHots = 0
+  const lowStudentsMap = new Map()
+  const hardestMap = new Map()
+
+  reports.forEach((rep) => {
+    if (!rep) return
+    jumlahSesi += Number(rep.ringkasan?.jumlahSesi || 0)
+    const jmlSiswaKelas = Number(rep.kelas?.jumlahSiswa || 0)
+    totalSiswa += jmlSiswaKelas
+    siswaBerpartisipasi += Math.round((Number(rep.ringkasan?.partisipasi || 0) / 100) * jmlSiswaKelas)
+
+    ;(rep.akurasiBloom || []).forEach((b) => {
+      const target = bloomMap[b.bloom]
+      if (!target) return
+      const j = Number(b.jumlahJawaban || 0)
+      const bn = Number(b.benar || 0)
+      target.jumlahJawaban += j
+      target.benar += bn
+      totalJawaban += j
+      totalBenar += bn
+      if (['C4', 'C5', 'C6'].includes(b.bloom)) {
+        jawabanHots += j
+        benarHots += bn
+      }
+    })
+
+    ;(rep.siswaPerluPerhatian || []).forEach((s) => {
+      lowStudentsMap.set(s.id, {
+        ...s,
+        kelasNama: rep.kelas?.nama || '',
+      })
+    })
+
+    ;(rep.soalTersulit || []).forEach((q) => {
+      const existing = hardestMap.get(q.id)
+      const j = Number(q.jumlahJawaban || 0)
+      const bn = Math.round((Number(q.akurasi || 0) / 100) * j)
+      if (!existing) {
+        hardestMap.set(q.id, {
+          id: q.id,
+          teks: q.teks,
+          bloom: q.bloom,
+          jumlahJawaban: j,
+          benar: bn,
+        })
+      } else {
+        existing.jumlahJawaban += j
+        existing.benar += bn
+      }
+    })
+  })
+
+  const akurasiBloom = BLOOM_LEVELS.map((l) => {
+    const b = bloomMap[l.id]
+    return {
+      ...b,
+      akurasi: b.jumlahJawaban === 0 ? 0 : clampPct((b.benar / b.jumlahJawaban) * 100),
+    }
+  })
+
+  const siswaPerluPerhatian = [...lowStudentsMap.values()]
+    .sort((a, b) => Number(a.akurasi) - Number(b.akurasi))
+    .slice(0, 6)
+
+  const soalTersulit = [...hardestMap.values()]
+    .map((q) => ({
+      ...q,
+      akurasi: q.jumlahJawaban === 0 ? 0 : clampPct((q.benar / q.jumlahJawaban) * 100),
+    }))
+    .sort((a, b) => a.akurasi - b.akurasi || b.jumlahJawaban - a.jumlahJawaban)
+    .slice(0, 5)
+
+  return {
+    ringkasan: {
+      jumlahSesi,
+      jumlahJawaban: totalJawaban,
+      rataRataAkurasi: totalJawaban === 0 ? null : clampPct((totalBenar / totalJawaban) * 100),
+      partisipasi: totalSiswa === 0 ? 0 : clampPct((siswaBerpartisipasi / totalSiswa) * 100),
+      akurasiHots: jawabanHots === 0 ? null : clampPct((benarHots / jawabanHots) * 100),
+    },
+    akurasiBloom,
+    siswaPerluPerhatian,
+    soalTersulit,
+  }
+}
+
+export default function LaporanPage({
+  questions = [],
+  quizzes = [],
+  sessions = [],
+  classes = [],
+}) {
+  const [selectedClassId, setSelectedClassId] = useState('all')
   const [selectedQuiz, setSelectedQuiz] = useState('all')
-  const [selectedPeriod, setSelectedPeriod] = useState(() => getInitialPeriod(sessions))
+  const [selectedPeriod, setSelectedPeriod] = useState('all')
   const [expandedQuestionId, setExpandedQuestionId] = useState(null)
 
-  const classOptions = useMemo(
-    () => [...new Set([
-      ...CLASS_ROSTER.map((kelas) => kelas.nama),
-      ...KELAS_OPTIONS,
-      ...sessions.map((session) => session.kelas).filter(Boolean),
-    ])],
-    [sessions],
-  )
+  const [reportData, setReportData] = useState(null)
+  const [loadingReport, setLoadingReport] = useState(false)
+  const [reportError, setReportError] = useState('')
+
+  const [selectedSessionId, setSelectedSessionId] = useState('')
+  const [sessionDetail, setSessionDetail] = useState(null)
+  const [loadingSession, setLoadingSession] = useState(false)
+  const [sessionError, setSessionError] = useState('')
+
   const periodOptions = useMemo(() => {
     const months = new Set([getMonthKey(new Date())])
     sessions.forEach((session) => {
-      const month = getMonthKey(session.jadwal)
+      const month = getMonthKey(session.jadwal || session.rawJadwal)
       if (month) months.add(month)
     })
-    return [...months].sort().reverse()
+    return [...months].filter(Boolean).sort().reverse()
   }, [sessions])
 
-  const completedSessions = sessions.filter((session) => {
-    if (session.status !== 'completed') return false
-    if (selectedClass !== 'all' && session.kelas !== selectedClass) return false
-    if (selectedQuiz !== 'all' && session.quizId !== selectedQuiz) return false
-    return selectedPeriod === 'all' || getMonthKey(session.jadwal) === selectedPeriod
-  })
-
-  const scopedQuestions = questions.filter(
-    (question) => selectedQuiz === 'all' || question.quizId === selectedQuiz,
+  const completedSessions = useMemo(
+    () =>
+      sessions.filter((session) => {
+        if (session.status !== 'completed') return false
+        if (selectedClassId !== 'all' && String(session.kelasId) !== String(selectedClassId)) {
+          return false
+        }
+        if (selectedQuiz !== 'all' && String(session.quizId) !== String(selectedQuiz)) return false
+        return (
+          selectedPeriod === 'all' ||
+          getMonthKey(session.jadwal || session.rawJadwal) === selectedPeriod
+        )
+      }),
+    [sessions, selectedClassId, selectedQuiz, selectedPeriod],
   )
-  const bloomCounts = BLOOM_LEVELS.map((level) => ({
-    ...level,
-    count: scopedQuestions.filter((question) => getBloomLevel(question) === level.id).length,
-  }))
-  const totalBloomQuestions = bloomCounts.reduce((total, level) => total + level.count, 0)
+
+  useEffect(() => {
+    if (!classes.length) {
+      setReportData(null)
+      return
+    }
+    let active = true
+    const range = getMonthRange(selectedPeriod)
+    const targetIds =
+      selectedClassId === 'all'
+        ? classes.map((k) => k.id)
+        : [Number(selectedClassId)].filter((n) => Number.isFinite(n) && n > 0)
+
+    if (!targetIds.length) {
+      setReportData(null)
+      return
+    }
+
+    setLoadingReport(true)
+    setReportError('')
+    Promise.all(
+      targetIds.map((id) =>
+        ambilLaporanKelas(id, {
+          kuisId: selectedQuiz !== 'all' ? selectedQuiz : undefined,
+          ...range,
+        }),
+      ),
+    )
+      .then((results) => {
+        if (!active) return
+        setReportData(aggregateReports(results.filter(Boolean)))
+      })
+      .catch((err) => {
+        if (!active) return
+        setReportError(err.message || 'Gagal memuat data laporan dari server.')
+        setReportData(null)
+      })
+      .finally(() => {
+        if (active) setLoadingReport(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [classes, selectedClassId, selectedQuiz, selectedPeriod])
+
+  useEffect(() => {
+    if (!completedSessions.length) {
+      setSelectedSessionId('')
+      setSessionDetail(null)
+      return
+    }
+    setSelectedSessionId((prev) =>
+      completedSessions.some((s) => String(s.id) === String(prev))
+        ? prev
+        : String(completedSessions[0].id),
+    )
+  }, [completedSessions])
+
+  useEffect(() => {
+    if (!selectedSessionId) {
+      setSessionDetail(null)
+      return
+    }
+    let active = true
+    setLoadingSession(true)
+    setSessionError('')
+    ambilDetailSesi(selectedSessionId)
+      .then((detail) => {
+        if (!active) return
+        setSessionDetail(detail || null)
+      })
+      .catch((err) => {
+        if (!active) return
+        setSessionError(err.message || 'Gagal memuat peserta sesi.')
+        setSessionDetail(null)
+      })
+      .finally(() => {
+        if (active) setLoadingSession(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedSessionId])
+
+  const bloomRows = useMemo(() => {
+    const apiBloom = reportData?.akurasiBloom || []
+    return BLOOM_LEVELS.map((level) => {
+      const found = apiBloom.find((b) => b.bloom === level.id)
+      return {
+        ...level,
+        jumlahJawaban: Number(found?.jumlahJawaban || 0),
+        benar: Number(found?.benar || 0),
+        akurasi: clampPct(found?.akurasi || 0),
+      }
+    })
+  }, [reportData])
+
+  const totalAnswers = bloomRows.reduce((sum, l) => sum + l.jumlahJawaban, 0)
   let chartStop = 0
-  const chartGradient = totalBloomQuestions
-    ? bloomCounts
+  const chartGradient = totalAnswers
+    ? bloomRows
         .map((level) => {
           const start = chartStop
-          chartStop += (level.count / totalBloomQuestions) * 100
+          chartStop += (level.jumlahJawaban / totalAnswers) * 100
           return `${level.color} ${start}% ${chartStop}%`
         })
         .join(', ')
     : '#e8edf7 0% 100%'
 
-  const hotsCount = bloomCounts
-    .filter((level) => ['C4', 'C5', 'C6'].includes(level.id))
-    .reduce((total, level) => total + level.count, 0)
-  const hotsPercentage = totalBloomQuestions
-    ? Math.round((hotsCount / totalBloomQuestions) * 100)
-    : 0
+  const ringkasan = reportData?.ringkasan || {
+    jumlahSesi: completedSessions.length,
+    jumlahJawaban: 0,
+    rataRataAkurasi: null,
+    partisipasi: 0,
+    akurasiHots: null,
+  }
+  const studentsToReview = reportData?.siswaPerluPerhatian || []
+  const hardestQuestions = reportData?.soalTersulit || []
+  const sessionParticipants = Array.isArray(sessionDetail?.peserta) ? sessionDetail.peserta : []
 
-  const scopedStudents = STUDENT_LEADERBOARD
-    .filter((student) => selectedClass === 'all' || student.kelas === selectedClass)
-    .map((student) => ({ ...student, accuracyValue: getAccuracy(student) }))
-  const validAccuracies = scopedStudents
-    .map((student) => student.accuracyValue)
-    .filter((accuracy) => accuracy !== null)
-  const averageAccuracy = validAccuracies.length
-    ? Math.round(validAccuracies.reduce((sum, accuracy) => sum + accuracy, 0) / validAccuracies.length)
-    : null
-  const studentsToReview = [...scopedStudents]
-    .sort((a, b) => (a.accuracyValue ?? Infinity) - (b.accuracyValue ?? Infinity))
-    .slice(0, 4)
-
-  const questionPool = [...scopedQuestions].sort((a, b) => {
-    const difficultyDifference =
-      (DIFFICULTY_ORDER[a.kesulitan] ?? 3) - (DIFFICULTY_ORDER[b.kesulitan] ?? 3)
-    if (difficultyDifference !== 0) return difficultyDifference
-    return getBloomLevel(b).localeCompare(getBloomLevel(a))
-  })
-  const hardestQuestions = questionPool.slice(0, 5)
-  const selectedQuizName = selectedQuiz === 'all'
-    ? 'Semua kuis'
-    : quizzes.find((quiz) => quiz.id === selectedQuiz)?.name || 'Kuis tidak tersedia'
-  const selectedClassName = selectedClass === 'all' ? 'Semua kelas' : selectedClass
+  const selectedClassName =
+    selectedClassId === 'all'
+      ? 'Semua kelas'
+      : classes.find((k) => String(k.id) === String(selectedClassId))?.nama || 'Kelas'
+  const selectedQuizName =
+    selectedQuiz === 'all'
+      ? 'Semua kuis'
+      : quizzes.find((quiz) => String(quiz.id) === String(selectedQuiz))?.name || 'Kuis'
   const selectedPeriodName = formatMonth(selectedPeriod)
 
   const handleExcelExport = () => {
@@ -167,30 +358,44 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
       [],
       ['Ringkasan'],
       ['Sesi selesai', completedSessions.length],
-      ['Rata-rata akurasi siswa (rekap umum)', averageAccuracy === null ? 'Belum tersedia' : `${averageAccuracy}%`],
-      ['Partisipasi sesi', 'Belum tersedia'],
-      ['Soal HOTS dalam bank', `${hotsCount} dari ${totalBloomQuestions} (${hotsPercentage}%)`],
+      ['Total jawaban', ringkasan.jumlahJawaban],
+      ['Rata-rata akurasi', ringkasan.rataRataAkurasi === null ? 'Belum ada data' : `${ringkasan.rataRataAkurasi}%`],
+      ['Partisipasi kelas', `${ringkasan.partisipasi}%`],
+      ['Akurasi HOTS (C4–C6)', ringkasan.akurasiHots === null ? 'Belum ada data' : `${ringkasan.akurasiHots}%`],
       [],
-      ['Sebaran soal per level Bloom', 'Jumlah soal'],
-      ...bloomCounts.map((level) => [level.id, level.count]),
+      ['Akurasi per level Bloom', 'Jumlah jawaban', 'Benar', 'Akurasi (%)'],
+      ...bloomRows.map((level) => [level.id, level.jumlahJawaban, level.benar, level.akurasi]),
       [],
-      ['Sesi selesai', 'Kelas', 'Kuis', 'Jadwal', 'Materi'],
+      ['Siswa perlu perhatian', 'NIS', 'Kelas', 'Jumlah jawaban', 'Akurasi (%)'],
+      ...studentsToReview.map((s) => [s.nama, s.nis, s.kelasNama || selectedClassName, s.jumlahJawaban, s.akurasi]),
+      [],
+      ['Soal tersulit', 'Bloom', 'Jumlah jawaban', 'Akurasi (%)'],
+      ...hardestQuestions.map((q) => [q.teks, q.bloom, q.jumlahJawaban, q.akurasi]),
+      [],
+      ['Sesi selesai', 'Kelas', 'Kuis', 'Kode Room', 'Jadwal'],
       ...completedSessions.map((session) => [
         session.nama,
         session.kelas,
-        quizzes.find((quiz) => quiz.id === session.quizId)?.name || 'Kuis tidak tersedia',
+        quizzes.find((quiz) => String(quiz.id) === String(session.quizId))?.name || session.kuisJudul || '',
+        session.kodeRoom || '',
         session.jadwal || 'Tidak dijadwalkan',
-        session.bab,
-      ]),
-      [],
-      ['Soal dengan tingkat kesulitan tertinggi', 'Bloom', 'Kesulitan', 'Kuis'],
-      ...hardestQuestions.map((question) => [
-        question.teks,
-        getBloomLevel(question),
-        question.kesulitan || 'Tidak diketahui',
-        quizzes.find((quiz) => quiz.id === question.quizId)?.name || 'Kuis tidak tersedia',
       ]),
     ]
+
+    if (sessionDetail && sessionParticipants.length > 0) {
+      rows.push(
+        [],
+        [`Hasil peserta sesi: ${sessionDetail.nama} (${sessionDetail.kodeRoom || ''})`],
+        ['Peringkat', 'Nama siswa', 'Tim', 'Skor (Poin)'],
+        ...sessionParticipants.map((p, i) => [
+          i + 1,
+          p.nama,
+          TEAM_LABELS[p.tim] || p.tim || '-',
+          p.poin,
+        ]),
+      )
+    }
+
     downloadCsv(`laporan-capaian-${selectedPeriod}.csv`, rows)
   }
 
@@ -203,12 +408,12 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
           <div className="report-title-icon"><BarChart3 size={22} /></div>
           <div>
             <h1 className="page-title">Laporan</h1>
-            <p>Capaian kelas per level Bloom, dan semua sesi yang sudah selesai.</p>
+            <p>Capaian nyata siswa per level Bloom, soal tersulit, dan peringkat per sesi selesai.</p>
           </div>
         </div>
         <div className="report-export-actions">
           <button type="button" className="btn-outline" onClick={handleExcelExport}>
-            <Download size={15} /> Ekspor Excel
+            <Download size={15} /> Ekspor Excel (CSV)
           </button>
           <button type="button" className="btn-primary-blue" onClick={handlePdfExport}>
             <FileText size={15} /> Ekspor PDF
@@ -216,17 +421,27 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
         </div>
       </header>
 
+      {reportError && (
+        <div className="kelas-form-error" role="alert" style={{ marginBottom: 14 }}>
+          {reportError}
+        </div>
+      )}
+
       <section className="report-filters" aria-label="Filter laporan">
         <div className="field-group">
           <label className="field-label" htmlFor="report-class">Kelas</label>
           <select
             id="report-class"
             className="field-select"
-            value={selectedClass}
-            onChange={(event) => setSelectedClass(event.target.value)}
+            value={selectedClassId}
+            onChange={(event) => setSelectedClassId(event.target.value)}
           >
             <option value="all">Semua kelas</option>
-            {classOptions.map((kelas) => <option key={kelas} value={kelas}>{kelas}</option>)}
+            {classes.map((kelas) => (
+              <option key={kelas.id} value={String(kelas.id)}>
+                {kelas.nama}
+              </option>
+            ))}
           </select>
         </div>
         <div className="field-group">
@@ -238,7 +453,11 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
             onChange={(event) => setSelectedQuiz(event.target.value)}
           >
             <option value="all">Semua kuis</option>
-            {quizzes.map((quiz) => <option key={quiz.id} value={quiz.id}>{quiz.name}</option>)}
+            {quizzes.map((quiz) => (
+              <option key={quiz.id} value={String(quiz.id)}>
+                {quiz.name}
+              </option>
+            ))}
           </select>
         </div>
         <div className="field-group">
@@ -251,7 +470,9 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
           >
             <option value="all">Semua periode</option>
             {periodOptions.map((month) => (
-              <option key={month} value={month}>{formatMonth(month)}</option>
+              <option key={month} value={month}>
+                {formatMonth(month)}
+              </option>
             ))}
           </select>
         </div>
@@ -260,23 +481,39 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
       <section className="report-stat-grid" aria-label="Ringkasan capaian">
         <article className="report-stat-card">
           <span className="report-stat-icon blue"><CalendarDays size={19} /></span>
-          <div><span>Sesi dimainkan</span><strong>{completedSessions.length}</strong><small>Sesi selesai pada filter ini</small></div>
+          <div>
+            <span>Sesi dimainkan</span>
+            <strong>{completedSessions.length}</strong>
+            <small>Sesi selesai pada filter ini</small>
+          </div>
         </article>
         <article className="report-stat-card">
           <span className="report-stat-icon violet"><BarChart3 size={19} /></span>
           <div>
             <span>Rata-rata akurasi</span>
-            <strong>{averageAccuracy === null ? '—' : `${averageAccuracy}%`}</strong>
-            <small>Rekap siswa; tidak difilter periode atau kuis</small>
+            <strong>
+              {loadingReport ? '…' : ringkasan.rataRataAkurasi === null ? '—' : `${ringkasan.rataRataAkurasi}%`}
+            </strong>
+            <small>{ringkasan.jumlahJawaban} total jawaban siswa</small>
           </div>
         </article>
         <article className="report-stat-card">
           <span className="report-stat-icon green"><Users size={19} /></span>
-          <div><span>Partisipasi</span><strong>—</strong><small>Data peserta per sesi belum tersedia</small></div>
+          <div>
+            <span>Partisipasi</span>
+            <strong>{loadingReport ? '…' : `${ringkasan.partisipasi}%`}</strong>
+            <small>Siswa yang sudah menjawab</small>
+          </div>
         </article>
         <article className="report-stat-card">
           <span className="report-stat-icon orange"><BookOpen size={19} /></span>
-          <div><span>Soal HOTS aktif</span><strong>{hotsPercentage}%</strong><small>{hotsCount} dari {totalBloomQuestions} soal bank</small></div>
+          <div>
+            <span>Akurasi HOTS</span>
+            <strong>
+              {loadingReport ? '…' : ringkasan.akurasiHots === null ? '—' : `${ringkasan.akurasiHots}%`}
+            </strong>
+            <small>Level kognitif C4–C6</small>
+          </div>
         </article>
       </section>
 
@@ -285,8 +522,8 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
           <div className="report-panel-heading">
             <span className="report-heading-mark" />
             <div>
-              <h2>Sebaran soal per level Bloom</h2>
-              <p>{selectedQuizName} · Komposisi bank soal</p>
+              <h2>Akurasi per level Bloom</h2>
+              <p>{selectedClassName} · {selectedQuizName} · {selectedPeriodName}</p>
             </div>
           </div>
           <div className="report-bloom-content">
@@ -294,32 +531,29 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
               className="report-donut"
               style={{ background: `conic-gradient(${chartGradient})` }}
               role="img"
-              aria-label={`Sebaran ${totalBloomQuestions} soal menurut level Bloom`}
+              aria-label={`Sebaran ${totalAnswers} jawaban menurut level Bloom`}
             >
               <div className="report-donut-center">
-                <strong>{totalBloomQuestions}</strong>
-                <span>soal aktif</span>
+                <strong>{totalAnswers}</strong>
+                <span>jawaban</span>
               </div>
             </div>
             <div className="report-bloom-legend">
-              {bloomCounts.map((level) => {
-                const percentage = totalBloomQuestions
-                  ? Math.round((level.count / totalBloomQuestions) * 100)
-                  : 0
-                return (
-                  <div key={level.id} className="report-bloom-legend-row">
-                    <span><i style={{ background: level.color }} />{level.id}</span>
-                    <strong>{percentage}%</strong>
-                    <small>{level.count} soal</small>
-                  </div>
-                )
-              })}
+              {bloomRows.map((level) => (
+                <div key={level.id} className="report-bloom-legend-row">
+                  <span><i style={{ background: level.color }} />{level.id}</span>
+                  <strong>{level.jumlahJawaban === 0 ? '—' : `${level.akurasi}%`}</strong>
+                  <small>{level.jumlahJawaban} jawab</small>
+                </div>
+              ))}
             </div>
           </div>
           <div className="report-note">
             <Lightbulb size={17} />
             <span>
-              Grafik ini menunjukkan komposisi soal dalam bank, bukan akurasi jawaban. Hasil benar/salah per level belum tersimpan.
+              {totalAnswers > 0
+                ? 'Persentase menunjukkan akurasi jawaban benar siswa pada masing-masing level Bloom.'
+                : 'Belum ada data jawaban siswa pada filter yang dipilih.'}
             </span>
           </div>
         </section>
@@ -328,33 +562,42 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
           <div className="report-panel-heading">
             <span className="report-heading-icon"><Users size={18} /></span>
             <div>
-              <h2>Akurasi siswa terendah</h2>
-              <p>{selectedClassName} · data rekap siswa yang tersedia</p>
+              <h2>Siswa perlu perhatian</h2>
+              <p>{selectedClassName} · akurasi di bawah 60%</p>
             </div>
           </div>
-          {studentsToReview.length ? (
+          {loadingReport ? (
+            <div className="report-empty-state">Memuat data siswa…</div>
+          ) : studentsToReview.length ? (
             <div className="report-student-list">
               {studentsToReview.map((student) => (
-                <div className="report-student-row" key={`${student.kelas}-${student.rank}`}>
+                <div className="report-student-row" key={student.id}>
                   <span className="report-student-avatar">
-                    {student.nama.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
+                    {String(student.nama || 'S')
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((part) => part[0] || '')
+                      .join('')
+                      .toUpperCase()}
                   </span>
                   <div className="report-student-info">
                     <strong>{student.nama}</strong>
-                    <span>Kelas {student.kelas} · skor {student.skor} poin</span>
+                    <span>
+                      {student.kelasNama ? `Kelas ${student.kelasNama} · ` : ''}
+                      NIS {student.nis} · {student.jumlahJawaban} jawaban
+                    </span>
                   </div>
-                  <strong className="report-student-accuracy">
-                    {student.accuracyValue === null ? '—' : `${student.accuracyValue}%`}
-                  </strong>
+                  <strong className="report-student-accuracy">{clampPct(student.akurasi)}%</strong>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="report-empty-state">Belum ada data siswa untuk kelas ini.</div>
+            <div className="report-empty-state">
+              {totalAnswers === 0
+                ? 'Belum ada data jawaban siswa.'
+                : 'Semua siswa pada filter ini mencapai akurasi ≥ 60%.'}
+            </div>
           )}
-          <p className="report-data-note">
-            Rekap akurasi siswa belum terhubung dengan filter periode dan kuis.
-          </p>
         </section>
       </div>
 
@@ -362,8 +605,8 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
         <div className="report-panel-heading">
           <span className="report-heading-icon document"><FileText size={17} /></span>
           <div>
-            <h2>Soal dengan tingkat kesulitan tertinggi</h2>
-            <p>Diurutkan dari label kesulitan pada bank soal, bukan dari statistik jawaban.</p>
+            <h2>Soal tersulit berdasarkan jawaban siswa</h2>
+            <p>Diurutkan dari persentase benar terendah.</p>
           </div>
         </div>
         <div className="report-question-table-wrap">
@@ -372,42 +615,48 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
               <tr>
                 <th>Soal</th>
                 <th>Bloom</th>
-                <th>Kesulitan</th>
-                <th>Kuis</th>
+                <th>Jumlah jawab</th>
+                <th>Akurasi</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {hardestQuestions.map((question) => {
-                const quizName = quizzes.find((quiz) => quiz.id === question.quizId)?.name || 'Kuis tidak tersedia'
+                const detail = questions.find((q) => String(q.id) === String(question.id))
                 const expanded = expandedQuestionId === question.id
                 return (
                   <React.Fragment key={question.id}>
                     <tr>
                       <td>{question.teks}</td>
-                      <td>{getBloomLevel(question) || '—'}</td>
+                      <td>{question.bloom || '—'}</td>
+                      <td>{question.jumlahJawaban}</td>
                       <td>
-                        <span className={`report-difficulty difficulty-${(question.kesulitan || '').toLowerCase()}`}>
-                          {question.kesulitan || 'Tidak diketahui'}
+                        <span
+                          className={`report-difficulty difficulty-${
+                            question.akurasi < 40 ? 'sulit' : question.akurasi < 70 ? 'sedang' : 'mudah'
+                          }`}
+                        >
+                          {clampPct(question.akurasi)}%
                         </span>
                       </td>
-                      <td>{quizName}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="report-question-link"
-                          onClick={() => setExpandedQuestionId(expanded ? null : question.id)}
-                        >
-                          {expanded ? 'Tutup' : 'Lihat soal'}
-                        </button>
+                        {detail && (
+                          <button
+                            type="button"
+                            className="report-question-link"
+                            onClick={() => setExpandedQuestionId(expanded ? null : question.id)}
+                          >
+                            {expanded ? 'Tutup' : 'Lihat soal'}
+                          </button>
+                        )}
                       </td>
                     </tr>
-                    {expanded && (
+                    {expanded && detail && (
                       <tr className="report-question-expanded">
                         <td colSpan="5">
-                          <strong>{question.teks}</strong>
-                          {question.pembahasan && <p>{question.pembahasan}</p>}
-                          {question.kunci && <span>Kunci jawaban: {question.kunci}</span>}
+                          <strong>{detail.teks}</strong>
+                          {detail.pembahasan && <p>{detail.pembahasan}</p>}
+                          {detail.kunci && <span>Kunci jawaban: {detail.kunci}</span>}
                         </td>
                       </tr>
                     )}
@@ -415,7 +664,11 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
                 )
               })}
               {hardestQuestions.length === 0 && (
-                <tr><td className="report-table-empty" colSpan="5">Tidak ada soal pada pilihan kuis ini.</td></tr>
+                <tr>
+                  <td className="report-table-empty" colSpan="5">
+                    {loadingReport ? 'Memuat soal…' : 'Belum ada data jawaban untuk menampilkan soal tersulit.'}
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -424,30 +677,92 @@ export default function LaporanPage({ questions, quizzes, sessions }) {
 
       <section className="report-panel report-sessions-panel">
         <div className="report-panel-heading">
-          <span className="report-heading-icon"><CalendarDays size={17} /></span>
+          <span className="report-heading-icon"><Trophy size={17} /></span>
           <div>
-            <h2>Sesi yang sudah selesai</h2>
+            <h2>Sesi selesai & peringkat peserta</h2>
             <p>{selectedClassName} · {selectedQuizName} · {selectedPeriodName}</p>
           </div>
         </div>
         {completedSessions.length ? (
-          <div className="report-completed-session-list">
-            {completedSessions.map((session) => (
-              <article key={session.id} className="report-completed-session">
-                <div>
-                  <strong>{session.nama}</strong>
-                  <span>{session.bab} · {session.mode === 'arena' ? 'Arena' : 'Latihan'}</span>
+          <>
+            <div className="report-completed-session-list">
+              {completedSessions.map((session) => {
+                const isSelected = String(session.id) === String(selectedSessionId)
+                return (
+                  <article
+                    key={session.id}
+                    className="report-completed-session"
+                    onClick={() => setSelectedSessionId(String(session.id))}
+                    style={{
+                      cursor: 'pointer',
+                      border: isSelected ? '1.5px solid var(--deep-blue-600)' : undefined,
+                      background: isSelected ? 'var(--deep-blue-50)' : undefined,
+                    }}
+                  >
+                    <div>
+                      <strong>{session.nama}</strong>
+                      <span>
+                        {session.kodeRoom ? `Kode ${session.kodeRoom} · ` : ''}
+                        {session.mode === 'arena' ? 'Arena' : 'Latihan'}
+                      </span>
+                    </div>
+                    <div>
+                      <strong>
+                        {quizzes.find((quiz) => String(quiz.id) === String(session.quizId))?.name ||
+                          session.kuisJudul ||
+                          'Kuis'}
+                      </strong>
+                      <span>{session.kelas}</span>
+                    </div>
+                    <time dateTime={session.jadwal || undefined}>
+                      {session.jadwal ? new Date(session.jadwal).toLocaleString('id-ID') : 'Selesai'}
+                    </time>
+                  </article>
+                )
+              })}
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <h3 style={{ fontSize: 15, margin: '0 0 10px', color: 'var(--deep-blue-900)' }}>
+                Peringkat peserta: {sessionDetail?.nama || 'Pilih sesi di atas'}
+              </h3>
+              {sessionError && (
+                <div className="kelas-form-error" role="alert" style={{ marginBottom: 10 }}>
+                  {sessionError}
                 </div>
-                <div>
-                  <strong>{quizzes.find((quiz) => quiz.id === session.quizId)?.name || 'Kuis tidak tersedia'}</strong>
-                  <span>{session.kelas}</span>
+              )}
+              {loadingSession ? (
+                <div className="report-empty-state">Memuat peringkat peserta…</div>
+              ) : sessionParticipants.length ? (
+                <div className="report-question-table-wrap">
+                  <table className="report-question-table">
+                    <thead>
+                      <tr>
+                        <th>Peringkat</th>
+                        <th>Nama siswa</th>
+                        <th>Tim</th>
+                        <th>Skor (poin)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessionParticipants.map((p, index) => (
+                        <tr key={p.siswaId}>
+                          <td><strong>#{index + 1}</strong></td>
+                          <td>{p.nama}</td>
+                          <td>{TEAM_LABELS[p.tim] || p.tim || '—'}</td>
+                          <td><strong>{Number(p.poin || 0)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <time dateTime={session.jadwal || undefined}>{session.jadwal ? new Date(session.jadwal).toLocaleString('id-ID') : 'Jadwal tidak tersedia'}</time>
-              </article>
-            ))}
-          </div>
+              ) : (
+                <div className="report-empty-state">Belum ada data peserta untuk sesi ini.</div>
+              )}
+            </div>
+          </>
         ) : (
-          <div className="report-empty-state">Tidak ada sesi selesai pada filter ini.</div>
+          <div className="report-empty-state">Belum ada data sesi selesai pada filter ini.</div>
         )}
       </section>
     </div>

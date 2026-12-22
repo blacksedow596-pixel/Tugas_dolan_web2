@@ -438,10 +438,11 @@ export async function selesaikanLatihan(latihanId, skor) {
 // dengan rumus yang sama seperti saat menjawab (utils/poin.js).
 export async function jawabanKelasSejak(kelasId, hari) {
   const [baris] = await pool.query(
-    `SELECT j.siswa_id, j.benar, j.waktu_ms, so.durasi_detik
+    `SELECT j.siswa_id, j.benar, j.waktu_ms, COALESCE(s.durasi_detik, so.durasi_detik) AS durasi_detik
        FROM jawaban j
        JOIN siswa sw ON sw.id = j.siswa_id
        JOIN soal so ON so.id = j.soal_id
+       LEFT JOIN sesi s ON s.id = j.sesi_id
       WHERE sw.kelas_id = ? AND j.created_at >= NOW() - INTERVAL ? DAY`,
     [kelasId, hari]
   );

@@ -58,6 +58,7 @@ export default function BuatSesiPage({
   quizzes = [],
   classes: classesProp,
   defaultMode = 'latihan',
+  defaultDuration = '',
   selectedQuizId,
   sessionToEdit,
   onBack,
@@ -82,10 +83,15 @@ export default function BuatSesiPage({
   const [mode, setMode] = useState(sessionToEdit?.mode || defaultMode)
   const [jumlahSoal, setJumlahSoal] = useState(sessionToEdit?.jumlahSoal || 10)
   const [durasiDetik, setDurasiDetik] = useState(
-    sessionToEdit?.durasiDetik ? String(sessionToEdit.durasiDetik) : '',
+    sessionToEdit?.durasiDetik
+      ? String(sessionToEdit.durasiDetik)
+      : defaultDuration
+        ? String(defaultDuration)
+        : '',
   )
   const [jadwal, setJadwal] = useState(sessionToEdit?.jadwal || '')
   const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -129,7 +135,8 @@ export default function BuatSesiPage({
     }
   }, [maxQuestions, sessionToEdit, jumlahSoal])
 
-  const saveSession = (status, launch = false) => {
+  const saveSession = async (status, launch = false) => {
+    if (saving) return
     if (!activeQuiz) {
       setFormError('Pilih kuis terlebih dahulu.')
       return
@@ -171,23 +178,28 @@ export default function BuatSesiPage({
     }
 
     setFormError('')
-    onSaveSession(
-      {
-        id: sessionToEdit?.id || `session-${Date.now()}`,
-        nama: nama.trim(),
-        quizId: activeQuiz.id,
-        kelasId: Number(kelasId),
-        kelas: selectedClass?.nama || sessionToEdit?.kelas || '',
-        bab: activeQuiz.chapterDefault || activeQuiz.name,
-        template,
-        mode,
-        jumlahSoal: countNum,
-        durasiDetik: parsedDurasi,
-        jadwal: status === 'draft' ? '' : jadwal,
-        status,
-      },
-      launch,
-    )
+    setSaving(true)
+    try {
+      await onSaveSession(
+        {
+          id: sessionToEdit?.id || `session-${Date.now()}`,
+          nama: nama.trim(),
+          quizId: activeQuiz.id,
+          kelasId: Number(kelasId),
+          kelas: selectedClass?.nama || sessionToEdit?.kelas || '',
+          bab: activeQuiz.chapterDefault || activeQuiz.name,
+          template,
+          mode,
+          jumlahSoal: countNum,
+          durasiDetik: parsedDurasi,
+          jadwal: status === 'draft' ? '' : jadwal,
+          status,
+        },
+        launch,
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleQuizSelect = (quiz) => {
@@ -500,22 +512,23 @@ export default function BuatSesiPage({
       {formError && <p className="session-editor-error" role="alert">{formError}</p>}
 
       <footer className="session-editor-footer">
-        <button type="button" className="btn-outline" onClick={onBack}>
+        <button type="button" className="btn-outline" onClick={onBack} disabled={saving}>
           Batal
         </button>
         <div>
           {!sessionToEdit && (
-            <button type="button" className="btn-outline" onClick={() => saveSession('draft')}>
-              Simpan draf
+            <button type="button" className="btn-outline" disabled={saving} onClick={() => saveSession('draft')}>
+              {saving ? 'Menyimpan...' : 'Simpan draf'}
             </button>
           )}
           {(!sessionToEdit || sessionToEdit.status !== 'scheduled') && (
-            <button type="button" className="btn-outline" onClick={() => saveSession('scheduled')}>
-              Jadwalkan
+            <button type="button" className="btn-outline" disabled={saving} onClick={() => saveSession('scheduled')}>
+              {saving ? 'Menyimpan...' : 'Jadwalkan'}
             </button>
           )}
           <button
             type="button"
+            disabled={saving}
             className={sessionToEdit ? 'btn-primary-blue' : 'btn-pink'}
             onClick={() =>
               saveSession(
@@ -527,15 +540,16 @@ export default function BuatSesiPage({
             }
           >
             <MonitorPlay size={16} />
-            {sessionToEdit ? 'Simpan & buka' : 'Simpan & buka SmartBoard'}
+            {saving ? 'Menyimpan...' : sessionToEdit ? 'Simpan & buka' : 'Simpan & buka SmartBoard'}
           </button>
           {sessionToEdit && (
             <button
               type="button"
+              disabled={saving}
               className="btn-primary-blue"
               onClick={() => saveSession(sessionToEdit.status)}
             >
-              Simpan perubahan
+              {saving ? 'Menyimpan...' : 'Simpan perubahan'}
             </button>
           )}
         </div>

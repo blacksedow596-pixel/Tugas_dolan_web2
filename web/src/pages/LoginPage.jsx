@@ -8,17 +8,30 @@ export default function LoginPage({ onLoginSuccess }) {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    if (!email.trim() || !password) {
-      setError('Email dan kata sandi wajib diisi.')
+    const nextFieldErrors = {}
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      nextFieldErrors.email = 'Email wajib diisi.'
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextFieldErrors.email = 'Format email tidak valid (harus mengandung @).'
+    }
+    if (!password) {
+      nextFieldErrors.password = 'Kata sandi wajib diisi.'
+    }
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors)
+      setError(Object.values(nextFieldErrors)[0])
       return
     }
+    setFieldErrors({})
     setLoading(true)
     try {
-      const result = await loginGuru(email.trim(), password)
+      const result = await loginGuru(trimmedEmail, password)
       if (result?.guru) {
         localStorage.setItem('guru', JSON.stringify(result.guru))
       }
@@ -71,33 +84,50 @@ export default function LoginPage({ onLoginSuccess }) {
           Masuk untuk mengelola bank soal, kelas, dan sesi game di MySQL.
         </p>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="field-group" style={{ marginBottom: 14 }}>
             <label className="field-label" htmlFor="guru-email">
-              Email Guru
+              Email Guru *
             </label>
             <input
               id="guru-email"
               type="email"
               className="field-input"
+              aria-invalid={Boolean(fieldErrors.email)}
+              style={fieldErrors.email ? { borderColor: 'var(--pink-500)' } : undefined}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                setFieldErrors((prev) => ({ ...prev, email: '' }))
+              }}
               placeholder="ratna@asalink.sch.id"
             />
+            {fieldErrors.email && (
+              <span style={{ color: 'var(--pink-600)', fontSize: 12, fontWeight: 600 }}>
+                {fieldErrors.email}
+              </span>
+            )}
           </div>
 
           <div className="field-group" style={{ marginBottom: 16 }}>
             <label className="field-label" htmlFor="guru-password">
-              Kata Sandi
+              Kata Sandi *
             </label>
             <div style={{ position: 'relative' }}>
               <input
                 id="guru-password"
                 type={showPassword ? 'text' : 'password'}
                 className="field-input"
-                style={{ paddingRight: 42 }}
+                aria-invalid={Boolean(fieldErrors.password)}
+                style={{
+                  paddingRight: 42,
+                  ...(fieldErrors.password ? { borderColor: 'var(--pink-500)' } : {}),
+                }}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setFieldErrors((prev) => ({ ...prev, password: '' }))
+                }}
                 placeholder="••••••••"
               />
               <button
@@ -119,6 +149,11 @@ export default function LoginPage({ onLoginSuccess }) {
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
+            {fieldErrors.password && (
+              <span style={{ color: 'var(--pink-600)', fontSize: 12, fontWeight: 600 }}>
+                {fieldErrors.password}
+              </span>
+            )}
           </div>
 
           {error && (

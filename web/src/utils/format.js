@@ -36,11 +36,18 @@ export const labelMode = {
   arena: 'Arena',
 }
 
+export const namaTim = {
+  A: 'Komering',
+  B: 'Ogan',
+  C: 'Lematang',
+  D: 'Musi',
+}
+
 export const warnaTim = {
-  A: '#E5484D', // merah
-  B: '#3E63DD', // biru
-  C: '#30A46C', // hijau
-  D: '#F5A524', // kuning
+  A: '#E5484D', // merah (Komering)
+  B: '#3E63DD', // biru (Ogan)
+  C: '#30A46C', // hijau (Lematang)
+  D: '#F5A524', // kuning (Musi)
 }
 
 export const warnaStatus = {

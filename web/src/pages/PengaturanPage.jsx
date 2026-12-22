@@ -13,6 +13,7 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
+import { ambilProfil, ubahProfil, gantiKataSandi } from '../services/api'
 
 const SETTINGS_SECTIONS = [
   {
@@ -61,17 +62,69 @@ function initials(name) {
     .toUpperCase() || 'G'
 }
 
-export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBank }) {
+export default function PengaturanPage({
+  settings,
+  teacher,
+  onProfileUpdated,
+  onUpdate,
+  onNotify,
+  onResetBank,
+}) {
   const [section, setSection] = useState('home')
   const [search, setSearch] = useState('')
-  const [profileDraft, setProfileDraft] = useState(settings.profile)
+  const [profileDraft, setProfileDraft] = useState(() => ({
+    fullName: teacher?.nama || settings.profile.fullName || '',
+    email: teacher?.email || settings.profile.email || '',
+    subject: teacher?.mapel || settings.profile.subject || 'Matematika',
+    school: teacher?.sekolah || settings.profile.school || '',
+    avatar: settings.profile.avatar || '',
+  }))
+  const [profileError, setProfileError] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [showPasswordForm, setShowPasswordForm] = useState(false)
+  const [passwordDraft, setPasswordDraft] = useState({
+    oldPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  })
+  const [passwordError, setPasswordError] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
   const [showDeviceForm, setShowDeviceForm] = useState(false)
   const [deviceDraft, setDeviceDraft] = useState({ name: '', room: '', code: '' })
   const [avatarError, setAvatarError] = useState('')
 
   useEffect(() => {
-    setProfileDraft(settings.profile)
-  }, [settings.profile])
+    setProfileDraft({
+      fullName: teacher?.nama || settings.profile.fullName || '',
+      email: teacher?.email || settings.profile.email || '',
+      subject: teacher?.mapel || settings.profile.subject || 'Matematika',
+      school: teacher?.sekolah || settings.profile.school || '',
+      avatar: settings.profile.avatar || '',
+    })
+  }, [teacher, settings.profile])
+
+  useEffect(() => {
+    if (section !== 'profile') return
+    let active = true
+    ambilProfil()
+      .then((guru) => {
+        if (!active || !guru) return
+        setProfileDraft((current) => ({
+          ...current,
+          fullName: guru.nama || '',
+          email: guru.email || '',
+          subject: guru.mapel || current.subject || 'Matematika',
+          school: guru.sekolah || '',
+        }))
+        onProfileUpdated?.(guru)
+      })
+      .catch(() => {
+        // Biarkan data lokal tampil jika API sedang tidak terjangkau
+      })
+    return () => {
+      active = false
+    }
+  }, [section])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -123,10 +176,75 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
     event.target.value = ''
   }
 
-  const saveProfile = (event) => {
+  const saveProfile = async (event) => {
     event.preventDefault()
-    updateSection('profile', profileDraft)
-    onNotify('Profil guru berhasil disimpan.')
+    if (savingProfile) return
+    const nama = profileDraft.fullName.trim()
+    const email = profileDraft.email.trim()
+    if (!nama) {
+      setProfileError('Nama lengkap wajib diisi.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setProfileError('Format email tidak valid.')
+      return
+    }
+
+    setProfileError('')
+    setSavingProfile(true)
+    try {
+      const saved = await ubahProfil({
+        nama,
+        email,
+        mapel: profileDraft.subject || '',
+        sekolah: profileDraft.school.trim() || '',
+      })
+      const nextProfile = {
+        ...profileDraft,
+        fullName: saved?.nama ?? nama,
+        email: saved?.email ?? email,
+        subject: saved?.mapel ?? profileDraft.subject,
+        school: saved?.sekolah ?? profileDraft.school.trim(),
+      }
+      updateSection('profile', nextProfile)
+      if (saved) onProfileUpdated?.(saved)
+      onNotify('Profil guru berhasil disimpan ke database.')
+    } catch (err) {
+      setProfileError(err.message || 'Gagal menyimpan profil ke server.')
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  const savePassword = async (event) => {
+    event.preventDefault()
+    if (savingPassword) return
+    const { oldPassword, newPassword, confirmPassword } = passwordDraft
+    if (!oldPassword || !newPassword || !confirmPassword) {
+      setPasswordError('Semua kolom kata sandi wajib diisi.')
+      return
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('Kata sandi baru minimal 8 karakter.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Konfirmasi kata sandi baru tidak sama.')
+      return
+    }
+
+    setPasswordError('')
+    setSavingPassword(true)
+    try {
+      await gantiKataSandi(oldPassword, newPassword)
+      setPasswordDraft({ oldPassword: '', newPassword: '', confirmPassword: '' })
+      setShowPasswordForm(false)
+      onNotify('Kata sandi berhasil diganti.')
+    } catch (err) {
+      setPasswordError(err.message || 'Gagal mengganti kata sandi.')
+    } finally {
+      setSavingPassword(false)
+    }
   }
 
   const addSmartboard = (event) => {
@@ -225,7 +343,7 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
                 <strong>{item.label}</strong>
                 <small>
                   {item.id === 'profile'
-                    ? `${settings.profile.fullName} · ${settings.profile.email}`
+                    ? `${teacher?.nama || settings.profile.fullName} · ${teacher?.email || settings.profile.email}`
                     : item.id === 'smartboards'
                       ? `${settings.smartboards.length} perangkat tersimpan`
                       : item.description}
@@ -244,7 +362,7 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
   )
 
   const renderProfile = () => (
-    <form className="settings-detail-card" onSubmit={saveProfile}>
+    <form className="settings-detail-card" onSubmit={saveProfile} noValidate>
       <div className="settings-profile-avatar-row">
         {profileDraft.avatar
           ? <img className="settings-avatar" src={profileDraft.avatar} alt="Foto profil guru" />
@@ -255,28 +373,34 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
             <ImagePlus size={15} /> Ganti foto
             <input type="file" accept="image/*" onChange={handleAvatarChange} />
           </label>
-          <small>JPG atau PNG, maksimal 2 MB.</small>
+          <small>JPG atau PNG, maksimal 2 MB (disimpan lokal di browser).</small>
           {avatarError && <span className="settings-error" role="alert">{avatarError}</span>}
         </div>
       </div>
       <div className="settings-form-grid">
         <label className="field-group">
-          <span className="field-label">Nama lengkap</span>
+          <span className="field-label">Nama lengkap *</span>
           <input
             className="field-input"
             required
             value={profileDraft.fullName}
-            onChange={(event) => setProfileDraft({ ...profileDraft, fullName: event.target.value })}
+            onChange={(event) => {
+              setProfileDraft({ ...profileDraft, fullName: event.target.value })
+              setProfileError('')
+            }}
           />
         </label>
         <label className="field-group">
-          <span className="field-label">Email</span>
+          <span className="field-label">Email *</span>
           <input
             type="email"
             className="field-input"
             required
             value={profileDraft.email}
-            onChange={(event) => setProfileDraft({ ...profileDraft, email: event.target.value })}
+            onChange={(event) => {
+              setProfileDraft({ ...profileDraft, email: event.target.value })
+              setProfileError('')
+            }}
           />
         </label>
         <label className="field-group">
@@ -286,7 +410,7 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
             value={profileDraft.subject}
             onChange={(event) => setProfileDraft({ ...profileDraft, subject: event.target.value })}
           >
-            {['Matematika', 'Bahasa Indonesia', 'Bahasa Inggris', 'IPA', 'IPS', 'Lainnya'].map((subject) => (
+            {['Matematika', 'Fisika', 'Kimia', 'Biologi', 'Bahasa Indonesia', 'Bahasa Inggris', 'IPA', 'IPS', 'Lainnya'].map((subject) => (
               <option key={subject} value={subject}>{subject}</option>
             ))}
           </select>
@@ -295,14 +419,16 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
           <span className="field-label">Sekolah</span>
           <input
             className="field-input"
-            required
             value={profileDraft.school}
             onChange={(event) => setProfileDraft({ ...profileDraft, school: event.target.value })}
           />
         </label>
       </div>
+      {profileError && <p className="settings-error" role="alert">{profileError}</p>}
       <div className="settings-detail-actions">
-        <button type="submit" className="btn-primary-blue"><Check size={15} /> Simpan profil</button>
+        <button type="submit" className="btn-primary-blue" disabled={savingProfile}>
+          <Check size={15} /> {savingProfile ? 'Menyimpan...' : 'Simpan profil'}
+        </button>
       </div>
     </form>
   )
@@ -465,11 +591,79 @@ export default function PengaturanPage({ settings, onUpdate, onNotify, onResetBa
         </div>
       </div>
       <div className="settings-password-row">
-        <div><strong>Kata sandi</strong><small>Pengelolaan akun belum terhubung ke server autentikasi.</small></div>
-        <button type="button" className="btn-outline" disabled title="Memerlukan akun dengan autentikasi">
-          Ganti kata sandi
+        <div><strong>Kata sandi</strong><small>Ganti kata sandi akun guru yang tersimpan di server.</small></div>
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={() => {
+            setShowPasswordForm((open) => !open)
+            setPasswordError('')
+          }}
+        >
+          {showPasswordForm ? 'Tutup form' : 'Ganti kata sandi'}
         </button>
       </div>
+      {showPasswordForm && (
+        <form className="settings-device-form" onSubmit={savePassword} noValidate style={{ marginTop: 14 }}>
+          <label className="field-group">
+            <span className="field-label">Kata sandi lama *</span>
+            <input
+              type="password"
+              className="field-input"
+              autoComplete="current-password"
+              value={passwordDraft.oldPassword}
+              onChange={(event) => {
+                setPasswordDraft({ ...passwordDraft, oldPassword: event.target.value })
+                setPasswordError('')
+              }}
+            />
+          </label>
+          <label className="field-group">
+            <span className="field-label">Kata sandi baru (min. 8 karakter) *</span>
+            <input
+              type="password"
+              className="field-input"
+              autoComplete="new-password"
+              value={passwordDraft.newPassword}
+              onChange={(event) => {
+                setPasswordDraft({ ...passwordDraft, newPassword: event.target.value })
+                setPasswordError('')
+              }}
+            />
+          </label>
+          <label className="field-group">
+            <span className="field-label">Konfirmasi kata sandi baru *</span>
+            <input
+              type="password"
+              className="field-input"
+              autoComplete="new-password"
+              value={passwordDraft.confirmPassword}
+              onChange={(event) => {
+                setPasswordDraft({ ...passwordDraft, confirmPassword: event.target.value })
+                setPasswordError('')
+              }}
+            />
+          </label>
+          {passwordError && <p className="settings-error" role="alert" style={{ gridColumn: '1 / -1' }}>{passwordError}</p>}
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', gridColumn: '1 / -1' }}>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={savingPassword}
+              onClick={() => {
+                setShowPasswordForm(false)
+                setPasswordDraft({ oldPassword: '', newPassword: '', confirmPassword: '' })
+                setPasswordError('')
+              }}
+            >
+              Batal
+            </button>
+            <button type="submit" className="btn-primary-blue" disabled={savingPassword}>
+              {savingPassword ? 'Menyimpan...' : 'Simpan kata sandi'}
+            </button>
+          </div>
+        </form>
+      )}
     </section>
   )
 

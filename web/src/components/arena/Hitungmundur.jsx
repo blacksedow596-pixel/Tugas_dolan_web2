@@ -1,34 +1,47 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-// Hitung mundur durasi soal yang tersinkronisasi dengan server (identik dengan API DOLAN v2).
+// Hitung mundur durasi soal yang tersinkronisasi dengan server.
 export default function Hitungmundur({ detik, kunci, mulaiMs, selisihMs = 0, berhenti, onHabis }) {
   const durasi = Number(detik) || 30
-  const waktuServer = () => Date.now() + selisihMs
   const [sisa, setSisa] = useState(durasi)
+  const sudahHabisRef = useRef(false)
+  const onHabisRef = useRef(onHabis)
 
   useEffect(() => {
-    setSisa(
+    onHabisRef.current = onHabis
+  }, [onHabis])
+
+  useEffect(() => {
+    sudahHabisRef.current = false
+    const hitung = () =>
       mulaiMs == null
         ? durasi
-        : Math.max(0, Math.ceil(durasi - (waktuServer() - mulaiMs) / 1000)),
-    )
-  }, [durasi, kunci, mulaiMs, selisihMs])
+        : Math.max(0, Math.ceil(durasi - (Date.now() + selisihMs - mulaiMs) / 1000))
+    const awal = hitung()
+    setSisa(awal)
 
-  useEffect(() => {
-    if (berhenti || sisa <= 0 || mulaiMs == null) return undefined
-    let sudahHabis = false
-    const perbarui = () => {
-      const berikutnya = Math.max(0, Math.ceil(durasi - (waktuServer() - mulaiMs) / 1000))
-      setSisa(berikutnya)
-      if (berikutnya === 0 && !sudahHabis) {
-        sudahHabis = true
-        onHabis?.()
+    if (berhenti || mulaiMs == null) return undefined
+    if (awal === 0) {
+      if (!sudahHabisRef.current) {
+        sudahHabisRef.current = true
+        onHabisRef.current?.()
       }
+      return undefined
     }
-    const id = setInterval(perbarui, 200)
-    perbarui()
+
+    const id = setInterval(() => {
+      const berikutnya = hitung()
+      setSisa(berikutnya)
+      if (berikutnya === 0) {
+        clearInterval(id)
+        if (!sudahHabisRef.current) {
+          sudahHabisRef.current = true
+          onHabisRef.current?.()
+        }
+      }
+    }, 250)
     return () => clearInterval(id)
-  }, [durasi, kunci, mulaiMs, selisihMs, berhenti, onHabis, sisa])
+  }, [durasi, kunci, mulaiMs, selisihMs, berhenti])
 
   const persen = Math.max(0, Math.min(100, (sisa / durasi) * 100))
 

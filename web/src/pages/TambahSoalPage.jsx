@@ -4,6 +4,7 @@ import {
   Sparkles,
   Save,
   Trash2,
+  Pencil,
   Search,
   CheckCircle2,
   BookOpen,
@@ -51,6 +52,7 @@ export default function TambahSoalPage({
   defaultQuizId,
   defaultDuration = 30,
   onAddQuestion,
+  onUpdateQuestion,
   onDeleteQuestion,
   onBack,
   onNotify,
@@ -60,6 +62,9 @@ export default function TambahSoalPage({
     durasi: defaultDuration,
     quizId: defaultQuizId || quizzes[0]?.id || '',
   })
+  const [editingId, setEditingId] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
   const [filterQuiz, setFilterQuiz] = useState(defaultQuizId || (quizzes[0]?.id ?? 'all'))
   const [searchTerm, setSearchTerm] = useState('')
 
@@ -75,13 +80,17 @@ export default function TambahSoalPage({
       ...prev,
       opsi: { ...prev.opsi, [key]: value },
     }))
+    setFieldErrors((prev) => ({ ...prev, [`opsi_${key}`]: false }))
   }
 
   const handleTypeChange = (tipe) => {
     setForm((prev) => ({ ...prev, tipe, ...getAnswerConfig(tipe) }))
+    setFieldErrors({})
   }
 
   const handleReset = () => {
+    setEditingId(null)
+    setFieldErrors({})
     setForm({
       ...EMPTY_FORM,
       durasi: defaultDuration,
@@ -93,7 +102,33 @@ export default function TambahSoalPage({
     })
   }
 
+  const handleEditQuestion = (q) => {
+    const matchedBloom =
+      BLOOM_OPTIONS.find((opt) => opt.startsWith(String(q.bloom || 'C3').slice(0, 2))) ||
+      BLOOM_OPTIONS[2] ||
+      'C3 · Menerapkan'
+    const baseOpsi = getAnswerConfig(q.tipe).opsi
+    setEditingId(q.id)
+    setFieldErrors({})
+    setForm({
+      quizId: q.quizId,
+      mapel: q.mapel || MAPEL_OPTIONS[0],
+      bab: q.bab || BAB_OPTIONS[0],
+      tipe: q.tipe || 'Pilihan ganda',
+      bloom: matchedBloom,
+      kesulitan: q.kesulitan || 'Sedang',
+      durasi: Number(q.durasi) || defaultDuration,
+      teks: q.teks || '',
+      opsi: { ...baseOpsi, ...(q.opsi || {}) },
+      kunci: q.kunci || 'A',
+      pembahasan: q.pembahasan || '',
+    })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const handleFillExample = () => {
+    setEditingId(null)
+    setFieldErrors({})
     setForm((prev) => ({
       ...prev,
       mapel: 'Matematika',
@@ -115,9 +150,13 @@ export default function TambahSoalPage({
     onNotify('Contoh soal draf diisi ke form!')
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (saving) return
+    const nextErrors = {}
     if (!form.teks.trim()) {
+      nextErrors.teks = true
+      setFieldErrors(nextErrors)
       onNotify('Teks soal tidak boleh kosong.')
       return
     }
@@ -126,32 +165,52 @@ export default function TambahSoalPage({
       return
     }
     if (form.tipe === 'Pilihan ganda') {
-      const emptyOpt = ['A', 'B', 'C', 'D'].find((key) => !form.opsi[key].trim())
-      if (emptyOpt) {
-        onNotify(`Opsi ${emptyOpt} masih kosong, lengkapi semua opsi jawaban.`)
+      const emptyKeys = ['A', 'B', 'C', 'D'].filter((key) => !String(form.opsi[key] || '').trim())
+      if (emptyKeys.length > 0) {
+        emptyKeys.forEach((key) => { nextErrors[`opsi_${key}`] = true })
+        setFieldErrors(nextErrors)
+        onNotify(`Opsi ${emptyKeys.join(', ')} masih kosong, lengkapi semua opsi jawaban.`)
         return
       }
     }
-    if (form.tipe === 'Isian singkat' && !form.opsi.A.trim()) {
+    if (form.tipe === 'Isian singkat' && !String(form.opsi.A || '').trim()) {
+      nextErrors.opsi_A = true
+      setFieldErrors(nextErrors)
       onNotify('Jawaban benar wajib diisi.')
       return
     }
-
-    const newQuestion = {
-      id: `q-${Date.now()}`,
-      ...form,
-      durasi: Number(form.durasi) || 30,
-      reviewed: true,
+    if (form.tipe !== 'Isian singkat' && !form.kunci) {
+      onNotify('Pilih kunci jawaban.')
+      return
     }
 
-    onAddQuestion(newQuestion)
-    setFilterQuiz(form.quizId)
-    setForm((prev) => ({
-      ...prev,
-      teks: '',
-      ...getAnswerConfig(prev.tipe),
-      pembahasan: '',
-    }))
+    setFieldErrors({})
+    setSaving(true)
+    try {
+      const payload = {
+        ...form,
+        id: editingId || `q-${Date.now()}`,
+        durasi: Number(form.durasi) || 30,
+        reviewed: true,
+      }
+      if (editingId && onUpdateQuestion) {
+        const ok = await onUpdateQuestion(editingId, payload)
+        if (ok === false) return
+        setEditingId(null)
+      } else {
+        const ok = await onAddQuestion(payload)
+        if (ok === false) return
+      }
+      setFilterQuiz(form.quizId)
+      setForm((prev) => ({
+        ...prev,
+        teks: '',
+        ...getAnswerConfig(prev.tipe),
+        pembahasan: '',
+      }))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const filteredQuestions = questions.filter((q) => {
@@ -302,32 +361,39 @@ export default function TambahSoalPage({
           </div>
 
           <div className="form-card">
-            <h2 className="form-card-title">Isi soal</h2>
+            <h2 className="form-card-title">{editingId ? 'Edit soal' : 'Isi soal'}</h2>
 
             <div className="field-group" style={{ marginBottom: 16 }}>
-              <label className="field-label">Teks soal</label>
+              <label className="field-label">Teks soal *</label>
               <textarea
                 rows={3}
                 className="field-textarea"
+                aria-invalid={Boolean(fieldErrors.teks)}
+                style={fieldErrors.teks ? { borderColor: 'var(--pink-500)' } : undefined}
                 placeholder="Tulis pertanyaan di sini..."
                 value={form.teks}
-                onChange={(e) => setForm({ ...form, teks: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, teks: e.target.value })
+                  setFieldErrors((prev) => ({ ...prev, teks: false }))
+                }}
               />
             </div>
 
             <div style={{ marginBottom: 16 }}>
               <label className="field-label" style={{ display: 'block', marginBottom: 10 }}>
                 {form.tipe === 'Isian singkat'
-                  ? 'Jawaban benar'
+                  ? 'Jawaban benar *'
                   : form.tipe === 'Benar / Salah'
-                    ? 'Pilih jawaban yang benar'
-                    : 'Opsi jawaban — pilih satu sebagai kunci'}
+                    ? 'Pilih jawaban yang benar *'
+                    : 'Opsi jawaban — pilih satu sebagai kunci *'}
               </label>
               {form.tipe === 'Isian singkat' ? (
                 <input
                   type="text"
                   className="field-input"
                   aria-label="Jawaban benar"
+                  aria-invalid={Boolean(fieldErrors.opsi_A)}
+                  style={fieldErrors.opsi_A ? { borderColor: 'var(--pink-500)' } : undefined}
                   placeholder="Tulis jawaban yang benar"
                   value={form.opsi.A}
                   onChange={(e) => handleOptionChange('A', e.target.value)}
@@ -335,6 +401,7 @@ export default function TambahSoalPage({
               ) : (
                 Object.entries(form.opsi).map(([key, answer]) => {
                   const isSelected = form.kunci === key
+                  const hasError = Boolean(fieldErrors[`opsi_${key}`])
                   return (
                     <div key={key} className="option-row">
                       <div
@@ -358,6 +425,8 @@ export default function TambahSoalPage({
                       <input
                         type="text"
                         className="field-input"
+                        aria-invalid={hasError}
+                        style={hasError ? { borderColor: 'var(--pink-500)' } : undefined}
                         placeholder={form.tipe === 'Benar / Salah' ? answer : `Jawaban opsi ${key}`}
                         value={answer}
                         disabled={form.tipe === 'Benar / Salah'}
@@ -383,12 +452,12 @@ export default function TambahSoalPage({
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button type="button" className="btn-outline" onClick={handleReset}>
+              <button type="button" className="btn-outline" onClick={handleReset} disabled={saving}>
                 Batal
               </button>
-              <button type="submit" className="btn-primary-blue">
+              <button type="submit" className="btn-primary-blue" disabled={saving}>
                 <Save size={15} />
-                Simpan soal
+                {saving ? 'Menyimpan...' : editingId ? 'Simpan perubahan' : 'Simpan soal'}
               </button>
             </div>
           </div>
@@ -473,15 +542,28 @@ export default function TambahSoalPage({
                         {q.bloom.split(' · ')[0]} · {q.durasi}s
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{ padding: '4px 8px', fontSize: 11.5 }}
-                      onClick={() => onDeleteQuestion(q.id)}
-                      title="Hapus soal"
-                    >
-                      <Trash2 size={13} color="var(--pink-600)" />
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        style={{ padding: '4px 8px', fontSize: 11.5 }}
+                        onClick={() => handleEditQuestion(q)}
+                        title="Edit soal"
+                        aria-label="Edit soal"
+                      >
+                        <Pencil size={13} color="var(--deep-blue-700)" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        style={{ padding: '4px 8px', fontSize: 11.5 }}
+                        onClick={() => onDeleteQuestion(q.id)}
+                        title="Hapus soal"
+                        aria-label="Hapus soal"
+                      >
+                        <Trash2 size={13} color="var(--pink-600)" />
+                      </button>
+                    </div>
                   </div>
 
                   <div

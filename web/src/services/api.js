@@ -443,6 +443,10 @@ export async function cariSesiByKode(kodeRoom) {
   return rows[0]
 }
 
+export async function ambilDetailSesi(id) {
+  return panggil(`/sesi/${id}`)
+}
+
 export async function ambilSoalSesi(id) {
   return panggil(`/sesi/${id}/soal`)
 }
@@ -460,6 +464,17 @@ export async function ubahProgresSesi(id, data) {
 
 export async function ambilPetakSesi(id) {
   return panggil(`/sesi/${id}/petak`)
+}
+
+export async function klaimPetakSesi(sesiId, petakId, timPemilik) {
+  return panggil(`/sesi/${sesiId}/petak/${petakId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ timPemilik }),
+  })
+}
+
+export async function ambilStatistikSoalSesi(sesiId, soalId) {
+  return panggil(`/sesi/${sesiId}/statistik?soalId=${encodeURIComponent(soalId)}`)
 }
 
 export async function buatSesi(sesi) {

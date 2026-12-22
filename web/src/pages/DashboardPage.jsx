@@ -12,6 +12,7 @@ import {
   Pencil,
   Archive,
   ArchiveRestore,
+  Search,
 } from 'lucide-react'
 
 export default function DashboardPage({
@@ -27,14 +28,32 @@ export default function DashboardPage({
   // Tampilkan pratinjau soal tiap kuis; daftar lengkap bisa dibuka sesuai kebutuhan.
   const [expandedQuiz, setExpandedQuiz] = useState({})
   const [archiveFilter, setArchiveFilter] = useState('aktif') // 'aktif' | 'arsip' | 'semua'
+  const [searchQuiz, setSearchQuiz] = useState('')
+  const [mapelFilter, setMapelFilter] = useState('all')
+  const [kelasFilter, setKelasFilter] = useState('all')
+
   const activeQuizzes = quizzes.filter((q) => !q.diarsipkan)
   const archivedQuizzes = quizzes.filter((q) => q.diarsipkan)
-  const visibleQuizzes =
+  const baseQuizzes =
     archiveFilter === 'arsip'
       ? archivedQuizzes
       : archiveFilter === 'semua'
         ? quizzes
         : activeQuizzes
+
+  const mapelOptions = [...new Set(quizzes.map((q) => q.mapel).filter(Boolean))]
+  const kelasOptions = [...new Set(quizzes.map((q) => q.kelasSasaran).filter(Boolean))]
+  const query = searchQuiz.trim().toLowerCase()
+  const visibleQuizzes = baseQuizzes.filter((q) => {
+    const matchSearch =
+      !query ||
+      String(q.name || '').toLowerCase().includes(query) ||
+      String(q.mapel || '').toLowerCase().includes(query) ||
+      String(q.chapterDefault || '').toLowerCase().includes(query)
+    const matchMapel = mapelFilter === 'all' || q.mapel === mapelFilter
+    const matchKelas = kelasFilter === 'all' || q.kelasSasaran === kelasFilter
+    return matchSearch && matchMapel && matchKelas
+  })
 
   const activeQuizIds = new Set(activeQuizzes.map((q) => q.id))
   const activeQuestions = questions.filter((q) => activeQuizIds.has(q.quizId))
@@ -202,6 +221,54 @@ export default function DashboardPage({
             </div>
           </div>
 
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 180 }}>
+              <Search
+                size={15}
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-soft)',
+                }}
+              />
+              <input
+                type="text"
+                className="field-input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Cari judul kuis, mapel, atau bab..."
+                value={searchQuiz}
+                onChange={(e) => setSearchQuiz(e.target.value)}
+                aria-label="Cari kuis"
+              />
+            </div>
+            <select
+              className="field-select"
+              style={{ width: 'auto', minWidth: 140 }}
+              value={mapelFilter}
+              onChange={(e) => setMapelFilter(e.target.value)}
+              aria-label="Filter mapel"
+            >
+              <option value="all">Semua mapel</option>
+              {mapelOptions.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <select
+              className="field-select"
+              style={{ width: 'auto', minWidth: 120 }}
+              value={kelasFilter}
+              onChange={(e) => setKelasFilter(e.target.value)}
+              aria-label="Filter kelas"
+            >
+              <option value="all">Semua kelas</option>
+              {kelasOptions.map((k) => (
+                <option key={k} value={k}>Kelas {k}</option>
+              ))}
+            </select>
+          </div>
+
           <div className="quiz-card-list">
             {visibleQuizzes.map((tpl) => {
               const quizQuestions = questions.filter((q) => q.quizId === tpl.id)
@@ -343,12 +410,24 @@ export default function DashboardPage({
               )
             })}
             {visibleQuizzes.length === 0 && (
-              <div className="form-card">
+              <div className="form-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
                 <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-                  {archiveFilter === 'arsip'
-                    ? 'Belum ada bank soal yang diarsipkan.'
-                    : 'Belum ada bank soal aktif. Buat kuis baru untuk mulai menambahkan soal.'}
+                  {query || mapelFilter !== 'all' || kelasFilter !== 'all'
+                    ? 'Tidak ada kuis yang cocok dengan pencarian atau filter.'
+                    : archiveFilter === 'arsip'
+                      ? 'Belum ada kuis yang diarsipkan.'
+                      : 'Belum ada kuis. Buat kuis baru untuk mulai menambahkan soal.'}
                 </p>
+                {archiveFilter !== 'arsip' && (
+                  <button
+                    type="button"
+                    className="btn-primary-blue"
+                    onClick={() => onNavigate('buat-kuis')}
+                  >
+                    <Plus size={15} />
+                    Buat kuis baru
+                  </button>
+                )}
               </div>
             )}
           </div>

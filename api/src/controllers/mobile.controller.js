@@ -87,7 +87,7 @@ export async function gabungSesi(req, res) {
   if (!sesi) return gagal(res, 'Sesi dengan kode room ini tidak ditemukan', 404);
   if (sesi.kelasId !== siswa.kelasId) return gagal(res, 'Sesi ini bukan untuk kelas Anda', 403);
   if (sesi.status === 'draf') return gagal(res, 'Sesi belum dibuka oleh guru', 409);
-  if (sesi.status === 'selesai') return gagal(res, 'Sesi sudah selesai', 409);
+  if (sesi.status === 'selesai') return gagal(res, 'Sesi sudah berakhir', 409);
 
   const peserta = await Mobile.gabungSesi(sesi.id, siswa.id, siswa.tim);
   const soal = sesi.status === 'berlangsung'

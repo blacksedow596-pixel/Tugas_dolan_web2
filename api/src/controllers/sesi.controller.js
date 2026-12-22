@@ -131,6 +131,35 @@ export async function petak(req, res) {
   return ok(res, await Sesi.ambilPetak(id));
 }
 
+export async function klaimPetak(req, res) {
+  const id = ambilId(req.params.id, 'ID sesi');
+  const petakId = ambilId(req.params.petakId, 'ID petak');
+  const sesi = pastikanMilik(await Sesi.cariById(id), req.guru.id, 'Sesi');
+  if (sesi.template !== 'rebut_sawah') {
+    return gagal(res, 'Sesi ini tidak memakai template Rebut Sawah', 400);
+  }
+  const petakLama = await Sesi.cariPetakById(id, petakId);
+  if (!petakLama) return gagal(res, 'Petak tidak ditemukan', 404);
+
+  const timPemilik = req.body.timPemilik ?? null;
+  if (timPemilik !== null && !['A', 'B', 'C', 'D'].includes(timPemilik)) {
+    return gagal(res, 'Tim pemilik harus A, B, C, D, atau null', 400);
+  }
+  if (timPemilik && petakLama.timPemilik && petakLama.timPemilik !== timPemilik) {
+    return gagal(res, `Petak ini sudah dimiliki Tim ${petakLama.timPemilik}`, 409);
+  }
+
+  const hasil = await Sesi.klaimPetak(id, petakId, timPemilik);
+  return ok(res, hasil, timPemilik ? 'Petak berhasil diklaim' : 'Petak dikosongkan');
+}
+
+export async function statistik(req, res) {
+  const id = ambilId(req.params.id, 'ID sesi');
+  pastikanMilik(await Sesi.cariById(id), req.guru.id, 'Sesi');
+  const soalId = ambilId(req.query.soalId, 'ID soal');
+  return ok(res, await Sesi.statistikSoal(id, soalId));
+}
+
 export async function buat(req, res) {
   const status = req.body.status ?? 'draf';
   if (!['draf', 'terjadwal'].includes(status)) {

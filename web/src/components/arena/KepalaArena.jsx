@@ -1,12 +1,24 @@
 import { useState } from 'react'
 import { labelStatus, labelTemplate, warnaStatus } from '../../utils/format.js'
 
-// Bagian atas halaman arena: nama sesi, kode room, dan tombol mulai/selesai (identik v2).
-export default function KepalaArena({ sesi, onUbahStatus, onSelesai, onKembali }) {
+// Bagian atas halaman arena: nama sesi, kode room, jumlah peserta, dan tombol mulai/selesai.
+export default function KepalaArena({
+  sesi,
+  jumlahPeserta = 0,
+  onUbahStatus,
+  onSelesai,
+  onKembali,
+}) {
   const [error, setError] = useState('')
   const [sibuk, setSibuk] = useState(false)
 
   async function ubah(status) {
+    if (status === 'berlangsung' && jumlahPeserta === 0) {
+      const lanjut = window.confirm(
+        'Belum ada peserta yang bergabung ke sesi ini. Tetap mulai sesi sekarang?',
+      )
+      if (!lanjut) return
+    }
     setError('')
     setSibuk(true)
     try {
@@ -36,6 +48,9 @@ export default function KepalaArena({ sesi, onUbahStatus, onSelesai, onKembali }
               {labelTemplate[sesi.template] || sesi.template}
             </span>
             <span className="v2a-redup">{sesi.kelasNama}</span>
+            <span className="v2a-lencana" style={{ background: '#EEF2FF', color: '#3730A3' }}>
+              {jumlahPeserta} peserta
+            </span>
           </div>
           <h1 className="v2a-kepala-title">{sesi.nama}</h1>
           <div className="v2a-redup">
@@ -58,7 +73,7 @@ export default function KepalaArena({ sesi, onUbahStatus, onSelesai, onKembali }
                 disabled={sibuk}
                 onClick={() => ubah('berlangsung')}
               >
-                Mulai sesi
+                {sibuk ? 'Memulai…' : 'Mulai sesi'}
               </button>
             )}
             {sesi.status === 'berlangsung' && (
@@ -66,9 +81,9 @@ export default function KepalaArena({ sesi, onUbahStatus, onSelesai, onKembali }
                 type="button"
                 className="v2a-tombol besar"
                 disabled={sibuk}
-                onClick={() => window.confirm('Selesaikan sesi ini?') && ubah('selesai')}
+                onClick={() => window.confirm('Selesaikan sesi ini dan lihat podium?') && ubah('selesai')}
               >
-                Selesaikan sesi
+                {sibuk ? 'Mengakhiri…' : 'Selesaikan sesi'}
               </button>
             )}
             {onKembali && (

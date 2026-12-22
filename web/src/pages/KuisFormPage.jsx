@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowLeft, BookOpen, Archive } from 'lucide-react'
-import { BAB_OPTIONS } from '../data/questionsData'
+import { BAB_OPTIONS, MAPEL_OPTIONS } from '../data/questionsData'
 
 function createCode(name) {
   const words = name.trim().split(/\s+/).filter(Boolean)
@@ -24,10 +24,13 @@ export default function KuisFormPage({
   const [values, setValues] = useState({
     name: existingQuiz?.name || '',
     code: existingQuiz?.code || '',
+    mapel: existingQuiz?.mapel || MAPEL_OPTIONS[0] || 'Matematika',
+    kelasSasaran: existingQuiz?.kelasSasaran || 'XI',
     chapter: existingQuiz?.chapterDefault || BAB_OPTIONS[0],
     description: existingQuiz?.shortDesc || '',
   })
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const updateField = (event) => {
     const { name, value } = event.target
@@ -35,8 +38,9 @@ export default function KuisFormPage({
     setError('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (saving) return
     const name = values.name.trim()
     if (!name) {
       setError('Nama kuis wajib diisi.')
@@ -53,18 +57,25 @@ export default function KuisFormPage({
       return
     }
 
-    onSave({
-      ...(existingQuiz || {}),
-      id: existingQuiz?.id || `quiz-${Date.now()}`,
-      name,
-      code: values.code.trim().toUpperCase() || createCode(name),
-      badge: existingQuiz?.badge || 'Baru',
-      shortDesc: values.description.trim() || 'Kuis interaktif untuk kelas.',
-      detailDesc: values.description.trim() || 'Kuis interaktif untuk kelas.',
-      chapterDefault: values.chapter,
-      timing: existingQuiz?.timing || '30s · individu',
-      accent: existingQuiz?.accent || 'gradient',
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        ...(existingQuiz || {}),
+        id: existingQuiz?.id || `quiz-${Date.now()}`,
+        name,
+        code: values.code.trim().toUpperCase() || createCode(name),
+        mapel: values.mapel,
+        kelasSasaran: values.kelasSasaran.trim() || 'XI',
+        badge: existingQuiz?.badge || 'Baru',
+        shortDesc: values.description.trim() || `${values.mapel} · ${values.chapter}`,
+        detailDesc: values.description.trim() || `${values.mapel} · ${values.chapter}`,
+        chapterDefault: values.chapter,
+        timing: existingQuiz?.timing || '30s · individu',
+        accent: existingQuiz?.accent || 'gradient',
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (mode === 'delete') {
@@ -99,9 +110,22 @@ export default function KuisFormPage({
             Arsipkan bank soal <strong>{existingQuiz.name}</strong>? Seluruh {questionCount} soal di dalamnya tetap tersimpan dan bisa dipulihkan kapan saja dari tab <strong>Diarsipkan</strong>.
           </p>
           <div className="quiz-editor-actions">
-            <button type="button" className="btn-outline" onClick={onBack}>Batal</button>
-            <button type="button" className="btn-primary-blue" onClick={() => onDelete(existingQuiz.id)}>
-              <Archive size={15} /> Arsipkan bank soal
+            <button type="button" className="btn-outline" onClick={onBack} disabled={saving}>Batal</button>
+            <button
+              type="button"
+              className="btn-primary-blue"
+              disabled={saving}
+              onClick={async () => {
+                if (saving) return
+                setSaving(true)
+                try {
+                  await onDelete(existingQuiz.id)
+                } finally {
+                  setSaving(false)
+                }
+              }}
+            >
+              <Archive size={15} /> {saving ? 'Mengarsipkan...' : 'Arsipkan bank soal'}
             </button>
           </div>
         </section>
@@ -139,16 +163,47 @@ export default function KuisFormPage({
         <h2 className="form-card-title"><BookOpen size={17} /> Informasi kuis</h2>
         <div className="quiz-editor-fields">
           <div className="field-group">
-            <label className="field-label" htmlFor="quiz-name">Nama kuis</label>
+            <label className="field-label" htmlFor="quiz-name">Nama kuis *</label>
             <input
               id="quiz-name"
               name="name"
               className="field-input"
+              required
+              aria-invalid={Boolean(error && !values.name.trim())}
+              style={error && !values.name.trim() ? { borderColor: 'var(--pink-500)' } : undefined}
               placeholder="Contoh: Tantangan Aljabar"
               value={values.name}
               onChange={updateField}
               autoFocus
             />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="quiz-mapel">Mata pelajaran</label>
+            <select
+              id="quiz-mapel"
+              name="mapel"
+              className="field-select"
+              value={values.mapel}
+              onChange={updateField}
+            >
+              {MAPEL_OPTIONS.map((mapel) => (
+                <option key={mapel} value={mapel}>{mapel}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="quiz-kelas">Kelas sasaran</label>
+            <select
+              id="quiz-kelas"
+              name="kelasSasaran"
+              className="field-select"
+              value={values.kelasSasaran}
+              onChange={updateField}
+            >
+              {['X', 'XI', 'XII'].map((kelas) => (
+                <option key={kelas} value={kelas}>Kelas {kelas}</option>
+              ))}
+            </select>
           </div>
           <div className="field-group">
             <label className="field-label" htmlFor="quiz-code">Kode kuis (opsional)</label>
@@ -190,9 +245,9 @@ export default function KuisFormPage({
         </div>
         {error && <p className="quiz-form-error" role="alert">{error}</p>}
         <div className="quiz-editor-actions">
-          <button type="button" className="btn-outline" onClick={onBack}>Batal</button>
-          <button type="submit" className="btn-primary-blue">
-            {mode === 'edit' ? 'Simpan perubahan' : 'Buat kuis'}
+          <button type="button" className="btn-outline" onClick={onBack} disabled={saving}>Batal</button>
+          <button type="submit" className="btn-primary-blue" disabled={saving}>
+            {saving ? 'Menyimpan...' : mode === 'edit' ? 'Simpan perubahan' : 'Buat kuis'}
           </button>
         </div>
       </form>

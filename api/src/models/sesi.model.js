@@ -102,17 +102,70 @@ export async function hitungPemakaian(kolom, id) {
   return { total: Number(baris[0].total), berlangsung: Number(baris[0].berlangsung) };
 }
 
-// Papan Rebut Sawah 5×5 dengan nilai petak acak.
+// Papan Rebut Sawah 5×5 dengan nilai petak 100/200/300 dan lumbung 500.
 export async function buatPetak(sesiId) {
-  const pilihanNilai = [10, 10, 20, 20, 30, 50];
+  const pilihanNilai = [100, 100, 200, 200, 300, 500];
   const nilai = [];
   for (let baris = 1; baris <= 5; baris++) {
     for (let kolom = 1; kolom <= 5; kolom++) {
-      const acak = pilihanNilai[Math.floor(Math.random() * pilihanNilai.length)];
+      const isLumbungTengah = baris === 3 && kolom === 3;
+      const acak = isLumbungTengah
+        ? 500
+        : pilihanNilai[Math.floor(Math.random() * pilihanNilai.length)];
       nilai.push([sesiId, baris, kolom, acak]);
     }
   }
   await pool.query('INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai) VALUES ?', [nilai]);
+}
+
+export async function cariPetakById(sesiId, petakId) {
+  const [baris] = await pool.query(
+    'SELECT id, sesi_id, baris, kolom, nilai, tim_pemilik FROM petak_sawah WHERE id = ? AND sesi_id = ?',
+    [petakId, sesiId]
+  );
+  if (baris.length === 0) return null;
+  const b = baris[0];
+  return {
+    id: b.id,
+    sesiId: b.sesi_id,
+    baris: b.baris,
+    kolom: b.kolom,
+    nilai: b.nilai,
+    timPemilik: b.tim_pemilik,
+  };
+}
+
+export async function klaimPetak(sesiId, petakId, timPemilik) {
+  await pool.query(
+    'UPDATE petak_sawah SET tim_pemilik = ? WHERE id = ? AND sesi_id = ?',
+    [timPemilik, petakId, sesiId]
+  );
+  return cariPetakById(sesiId, petakId);
+}
+
+export async function statistikSoal(sesiId, soalId) {
+  const [baris] = await pool.query(
+    `SELECT o.huruf, COUNT(j.id) AS jumlah
+       FROM opsi o
+       LEFT JOIN jawaban j ON j.opsi_id = o.id AND j.sesi_id = ? AND j.soal_id = ?
+      WHERE o.soal_id = ?
+      GROUP BY o.id, o.huruf
+      ORDER BY o.huruf`,
+    [sesiId, soalId, soalId]
+  );
+  const [[totalRow]] = await pool.query(
+    'SELECT COUNT(DISTINCT siswa_id) AS total FROM jawaban WHERE sesi_id = ? AND soal_id = ?',
+    [sesiId, soalId]
+  );
+  const distribusi = {};
+  baris.forEach((b) => {
+    distribusi[b.huruf] = Number(b.jumlah);
+  });
+  return {
+    soalId,
+    totalJawaban: Number(totalRow?.total ?? 0),
+    distribusi,
+  };
 }
 
 export async function ambilPetak(sesiId) {

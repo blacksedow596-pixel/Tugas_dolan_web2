@@ -244,8 +244,8 @@ export async function seed() {
     mode: 'arena', jumlahSoal: 4, kodeRoom: '905217', status: 'terjadwal', jadwal: hariDariSekarang(1, '09:00:00'),
   });
 
-  // Papan Rebut Sawah 5×5 untuk sesi draf.
-  const nilaiPetak = [10, 20, 10, 30, 10, 20, 50, 20, 10, 20, 10, 20, 50, 20, 10, 20, 10, 20, 50, 20, 10, 30, 10, 20, 10];
+  // Papan Rebut Sawah 5×5 (100/200/300 & lumbung 500) untuk sesi Rebut Sawah.
+  const nilaiPetak = [100, 200, 100, 300, 100, 200, 500, 200, 100, 200, 100, 200, 500, 200, 100, 200, 100, 200, 500, 200, 100, 300, 100, 200, 100];
   const petak = nilaiPetak.map((nilai, i) => [sesiDraf, Math.floor(i / 5) + 1, (i % 5) + 1, nilai]);
   await pool.query('INSERT INTO petak_sawah (sesi_id, baris, kolom, nilai) VALUES ?', [petak]);
 

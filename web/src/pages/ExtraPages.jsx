@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import {
   Users,
   ArrowRight,
@@ -9,48 +9,98 @@ import {
   Shuffle,
   Pencil,
   Trash2,
+  Search,
 } from 'lucide-react'
-import { CLASS_ROSTER, GAME_TEMPLATES } from '../data/questionsData'
+import { GAME_TEMPLATES } from '../data/questionsData'
+import {
+  ambilDaftarKelas,
+  buatKelas,
+  ubahKelas,
+  hapusKelas,
+  ambilSiswaKelas,
+  tambahSiswa,
+  ubahSiswa,
+  hapusSiswa,
+  acakTim,
+} from '../services/api'
 
-const INITIAL_STUDENTS = [
-  { id: 's1', nama: 'Rara Anggraini', nis: '20261040', tim: 'Komering', akun: 'Aktif' },
-  { id: 's2', nama: 'Dimas Saputra', nis: '20261041', tim: 'Ogan', akun: 'Aktif' },
-  { id: 's3', nama: 'Salsabila Putri', nis: '20261042', tim: 'Lematang', akun: 'Aktif' },
-  { id: 's4', nama: 'Fajar Ramadhan', nis: '20261043', tim: 'Musi', akun: 'Belum login' },
-  { id: 's5', nama: 'Nadia Kusuma', nis: '20261044', tim: 'Komering', akun: 'Aktif' },
-  { id: 's6', nama: 'Bagas Pratama', nis: '20261045', tim: 'Ogan', akun: 'Aktif' },
-  { id: 's7', nama: 'Intan Permata', nis: '20261046', tim: 'Lematang', akun: 'Aktif' },
-  { id: 's8', nama: 'Rizky Maulana', nis: '20261047', tim: 'Musi', akun: 'Aktif' },
+const TEAM_OPTIONS = [
+  { code: 'A', label: 'Komering' },
+  { code: 'B', label: 'Ogan' },
+  { code: 'C', label: 'Lematang' },
+  { code: 'D', label: 'Musi' },
 ]
 
-const TEAM_NAMES = ['Komering', 'Ogan', 'Lematang', 'Musi']
+const getTeamLabel = (codeOrName) => {
+  const found = TEAM_OPTIONS.find(
+    (t) => t.code === codeOrName || t.label.toLowerCase() === String(codeOrName || '').toLowerCase(),
+  )
+  return found ? found.label : 'Komering'
+}
 
-export function BerandaPage({ questions, quizzes = GAME_TEMPLATES, onNavigate }) {
+const getTeamCode = (codeOrName) => {
+  const found = TEAM_OPTIONS.find(
+    (t) => t.code === codeOrName || t.label.toLowerCase() === String(codeOrName || '').toLowerCase(),
+  )
+  return found ? found.code : 'A'
+}
+
+export function BerandaPage({
+  questions = [],
+  quizzes = GAME_TEMPLATES,
+  sessions = [],
+  classes = [],
+  teacherName = 'Guru',
+  onNavigate,
+}) {
+  const activeQuizzes = quizzes.filter((q) => !q.diarsipkan)
+  const activeQuizIds = new Set(activeQuizzes.map((q) => q.id))
+  const activeQuestionsCount = questions.filter((q) => activeQuizIds.has(q.quizId)).length
+  const activeSessionsCount = sessions.filter((s) => !s.diarsipkan).length
+  const totalStudents = classes.reduce((sum, k) => sum + Number(k.jumlahSiswa || 0), 0)
+
   return (
     <div className="page-container">
       <div className="hero-card" style={{ marginBottom: 20 }}>
-        <div className="hero-content" style={{ maxWidth: 520 }}>
+        <div className="hero-content" style={{ maxWidth: 560 }}>
           <div className="hero-eyebrow">
             <Sparkles size={13} />
-            Selamat datang kembali, Guru Matematika
+            Selamat datang kembali, {teacherName}
           </div>
           <h1 className="hero-title">Ringkasan Mengajar & Arena Kuis</h1>
           <p className="hero-subtitle">
-            Saat ini tersedia <strong>{questions.length} soal</strong> aktif di dalam{' '}
-            <strong>{quizzes.length} kuis game</strong> untuk digunakan di kelas.
+            Saat ini tersedia <strong>{activeQuestionsCount} soal</strong> aktif di dalam{' '}
+            <strong>{activeQuizzes.length} kuis game</strong>,{' '}
+            <strong>{activeSessionsCount} sesi</strong>, dan{' '}
+            <strong>{totalStudents} siswa</strong> terdaftar.
           </p>
-          <div className="hero-actions">
+          <div className="hero-actions" style={{ flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn-primary-blue"
-              onClick={() => onNavigate('dashboard')}
+              onClick={() => onNavigate('buat-kuis')}
             >
-              Buka Dashboard Bank Soal
-              <ArrowRight size={15} />
+              <Plus size={15} />
+              Buat Kuis
             </button>
             <button
               type="button"
               className="btn-pink"
+              onClick={() => onNavigate('buat-sesi')}
+            >
+              Mulai Sesi
+              <ArrowRight size={15} />
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => onNavigate('dashboard')}
+            >
+              Buka Bank Soal
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
               onClick={() => onNavigate('tambah-soal')}
             >
               Tambah Soal Baru
@@ -59,8 +109,34 @@ export function BerandaPage({ questions, quizzes = GAME_TEMPLATES, onNavigate })
         </div>
       </div>
 
+      <div className="stats-row" style={{ marginBottom: 20 }}>
+        <div className="stat-card" style={{ flexDirection: 'column', gap: 6 }}>
+          <div className="stat-label">Kuis Aktif</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--deep-blue-900)' }}>
+            {activeQuizzes.length}
+          </div>
+          <span className="pill pill-blue">{activeQuestionsCount} Soal Aktif</span>
+        </div>
+        <div className="stat-card" style={{ flexDirection: 'column', gap: 6 }}>
+          <div className="stat-label">Sesi Game</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--deep-blue-900)' }}>
+            {activeSessionsCount}
+          </div>
+          <span className="pill pill-pink">
+            {sessions.filter((s) => !s.diarsipkan && s.status === 'ongoing').length} Berlangsung
+          </span>
+        </div>
+        <div className="stat-card" style={{ flexDirection: 'column', gap: 6 }}>
+          <div className="stat-label">Total Siswa</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--deep-blue-900)' }}>
+            {totalStudents}
+          </div>
+          <span className="pill pill-blue">{classes.length} Kelas</span>
+        </div>
+      </div>
+
       <div className="stats-row">
-        {quizzes.map((tpl) => {
+        {activeQuizzes.map((tpl) => {
           const count = questions.filter((q) => q.quizId === tpl.id).length
           return (
             <div key={tpl.id} className="stat-card" style={{ flexDirection: 'column', gap: 10 }}>
@@ -83,34 +159,99 @@ export function BerandaPage({ questions, quizzes = GAME_TEMPLATES, onNavigate })
     </div>
   )
 }
-export function KelasPage({ onNavigate, onNotify }) {
-  const [classes, setClasses] = useState(() => CLASS_ROSTER.slice(0, 3))
-  const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id)
-  const [students, setStudents] = useState(() =>
-    INITIAL_STUDENTS.map((student) => ({ ...student, classId: classes[0]?.id })),
-  )
+export function KelasPage({ onNotify, onClassesChanged }) {
+  const [classes, setClasses] = useState([])
+  const [selectedClassId, setSelectedClassId] = useState(null)
+  const [students, setStudents] = useState([])
+  const [loadingClasses, setLoadingClasses] = useState(true)
+  const [loadingStudents, setLoadingStudents] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [searchStudent, setSearchStudent] = useState('')
   const [editor, setEditor] = useState(null)
-  const [formValues, setFormValues] = useState({ nama: '', nis: '', classId: '', tim: '' })
+  const [formValues, setFormValues] = useState({
+    nama: '',
+    tahunAjaran: '',
+    nis: '',
+    classId: '',
+    timDefault: 'A',
+  })
   const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const muatKelas = useCallback(async (keepId) => {
+    setLoadingClasses(true)
+    setLoadError('')
+    try {
+      const data = await ambilDaftarKelas()
+      const list = Array.isArray(data) ? data : []
+      setClasses(list)
+      setSelectedClassId((prev) => {
+        const target = keepId ?? prev
+        if (target && list.some((k) => k.id === target)) return target
+        return list[0]?.id ?? null
+      })
+    } catch (err) {
+      setLoadError(err.message || 'Gagal memuat daftar kelas dari server.')
+    } finally {
+      setLoadingClasses(false)
+    }
+  }, [])
+
+  const muatSiswa = useCallback(async (kelasId) => {
+    if (!kelasId) {
+      setStudents([])
+      return
+    }
+    setLoadingStudents(true)
+    setLoadError('')
+    try {
+      const data = await ambilSiswaKelas(kelasId)
+      setStudents(Array.isArray(data) ? data : [])
+    } catch (err) {
+      setLoadError(err.message || 'Gagal memuat daftar siswa.')
+      setStudents([])
+    } finally {
+      setLoadingStudents(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    muatKelas()
+  }, [muatKelas])
+
+  useEffect(() => {
+    muatSiswa(selectedClassId)
+  }, [selectedClassId, muatSiswa])
+
   const selectedClass = classes.find((kelas) => kelas.id === selectedClassId)
-  const classStudents = students.filter((student) => student.classId === selectedClassId)
-  const getStudentCount = (classId) =>
-    students.filter((student) => student.classId === classId).length
+  const query = searchStudent.trim().toLowerCase()
+  const filteredStudents = students.filter(
+    (s) =>
+      !query ||
+      String(s.nama || '').toLowerCase().includes(query) ||
+      String(s.nis || '').toLowerCase().includes(query),
+  )
 
   const openClassForm = (mode) => {
     const kelas = mode === 'edit' ? selectedClass : null
-    setFormValues({ nama: kelas?.nama || '', nis: '', classId: selectedClassId || '', tim: '' })
+    setFormValues({
+      nama: kelas?.nama || '',
+      tahunAjaran: kelas?.tahunAjaran || '',
+      nis: '',
+      classId: selectedClassId || '',
+      timDefault: 'A',
+    })
     setFormError('')
     setEditor({ type: 'class', mode, id: kelas?.id })
   }
 
   const openStudentForm = (mode, student = null) => {
-    const classId = student?.classId || selectedClassId || classes[0]?.id || ''
     setFormValues({
       nama: student?.nama || '',
+      tahunAjaran: '',
       nis: student?.nis || '',
-      classId,
-      tim: student?.tim || TEAM_NAMES[getStudentCount(classId) % TEAM_NAMES.length],
+      classId: student?.kelasId || selectedClassId || classes[0]?.id || '',
+      timDefault: student ? getTeamCode(student.timDefault) : TEAM_OPTIONS[students.length % 4].code,
     })
     setFormError('')
     setEditor({ type: 'student', mode, id: student?.id })
@@ -122,14 +263,14 @@ export function KelasPage({ onNavigate, onNotify }) {
     setFormError('')
   }
 
-  const saveClass = (event) => {
+  const saveClass = async (event) => {
     event.preventDefault()
+    if (saving) return
     const nama = formValues.nama.trim()
     if (!nama) {
       setFormError('Nama kelas wajib diisi.')
       return
     }
-
     const duplicate = classes.some(
       (kelas) =>
         kelas.id !== editor.id && kelas.nama.trim().toLowerCase() === nama.toLowerCase(),
@@ -139,100 +280,126 @@ export function KelasPage({ onNavigate, onNotify }) {
       return
     }
 
-    if (editor.mode === 'edit') {
-      setClasses((current) =>
-        current.map((kelas) => (kelas.id === editor.id ? { ...kelas, nama } : kelas)),
-      )
-      onNotify('Nama kelas berhasil diperbarui.')
-    } else {
-      const kelas = {
-        id: `kelas-${Date.now()}`,
+    setSaving(true)
+    try {
+      const payload = {
         nama,
-        kode: `KLS-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
-        wali: 'Guru Matematika',
+        tahunAjaran: formValues.tahunAjaran.trim() || undefined,
       }
-      setClasses((current) => [...current, kelas])
-      setSelectedClassId(kelas.id)
-      onNotify(`Kelas ${nama} berhasil ditambahkan.`)
+      if (editor.mode === 'edit') {
+        await ubahKelas(editor.id, payload)
+        await muatKelas(editor.id)
+        onNotify('Nama kelas berhasil diperbarui.')
+      } else {
+        const created = await buatKelas(payload)
+        await muatKelas(created?.id)
+        onNotify(`Kelas ${nama} berhasil ditambahkan.`)
+      }
+      onClassesChanged?.()
+      setEditor(null)
+    } catch (err) {
+      setFormError(err.message || 'Gagal menyimpan kelas ke server.')
+    } finally {
+      setSaving(false)
     }
-    setEditor(null)
   }
 
-  const saveStudent = (event) => {
+  const confirmDeleteClass = async () => {
+    if (saving || !selectedClass) return
+    setSaving(true)
+    setFormError('')
+    try {
+      await hapusKelas(selectedClass.id)
+      onNotify(`Kelas ${selectedClass.nama} berhasil dihapus.`)
+      setEditor(null)
+      await muatKelas()
+      onClassesChanged?.()
+    } catch (err) {
+      setFormError(err.message || 'Gagal menghapus kelas.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveStudent = async (event) => {
     event.preventDefault()
+    if (saving) return
     const nama = formValues.nama.trim()
     const nis = formValues.nis.trim()
-    if (!nama || !nis || !formValues.classId || !formValues.tim) {
+    if (!nama || !nis || !formValues.classId || !formValues.timDefault) {
       setFormError('Nama, NIS, kelas, dan tim default wajib diisi.')
       return
     }
 
-    const duplicateNis = students.some(
-      (student) => student.id !== editor.id && student.nis === nis,
-    )
-    if (duplicateNis) {
-      setFormError('NIS tersebut sudah terdaftar.')
+    const duplicateLocal =
+      Number(formValues.classId) === Number(selectedClassId) &&
+      students.some((student) => student.id !== editor.id && String(student.nis) === nis)
+    if (duplicateLocal) {
+      setFormError(`NIS ${nis} sudah terdaftar di kelas ini.`)
       return
     }
 
-    const oldStudent = students.find((student) => student.id === editor.id)
-    const targetClass = classes.find((kelas) => kelas.id === formValues.classId)
-    const student = {
-      id: editor.id || `siswa-${Date.now()}`,
-      classId: formValues.classId,
-      nama,
-      nis,
-      tim: formValues.tim,
-      akun: oldStudent?.akun || 'Belum login',
-    }
-
-    setStudents((current) =>
-      editor.mode === 'edit'
-        ? current.map((item) => (item.id === editor.id ? student : item))
-        : [...current, student],
-    )
-    setSelectedClassId(formValues.classId)
-    onNotify(
-      editor.mode === 'edit'
-        ? 'Data siswa berhasil diperbarui.'
-        : `${nama} berhasil ditambahkan ke ${targetClass?.nama || 'kelas'}.`,
-    )
-    setEditor(null)
-  }
-
-  const confirmDeleteStudent = () => {
-    const student = students.find((item) => item.id === editor.id)
-    if (!student) {
+    setSaving(true)
+    try {
+      const payload = { nama, nis, timDefault: formValues.timDefault }
+      if (editor.mode === 'edit') {
+        await ubahSiswa(editor.id, payload)
+        onNotify('Data siswa berhasil diperbarui.')
+      } else {
+        await tambahSiswa(formValues.classId, payload)
+        const targetClass = classes.find((k) => Number(k.id) === Number(formValues.classId))
+        onNotify(`${nama} berhasil ditambahkan ke ${targetClass?.nama || 'kelas'}.`)
+      }
+      const nextClassId = Number(formValues.classId)
+      await muatKelas(nextClassId)
+      await muatSiswa(nextClassId)
+      onClassesChanged?.()
       setEditor(null)
-      return
+    } catch (err) {
+      setFormError(err.message || 'Gagal menyimpan data siswa.')
+    } finally {
+      setSaving(false)
     }
-    setStudents((current) => current.filter((item) => item.id !== student.id))
-    onNotify(`${student.nama} berhasil dihapus.`)
-    setEditor(null)
   }
 
-  const shuffleTeams = () => {
-    if (!classStudents.length) {
-      onNotify('Belum ada siswa untuk dibagi ke tim.')
+  const confirmDeleteStudent = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      await hapusSiswa(editor.id)
+      onNotify(`${editor.studentName} berhasil dihapus.`)
+      setEditor(null)
+      await muatKelas(selectedClassId)
+      await muatSiswa(selectedClassId)
+      onClassesChanged?.()
+    } catch (err) {
+      setFormError(err.message || 'Gagal menghapus siswa.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const shuffleTeams = async () => {
+    if (!selectedClassId || !students.length || saving) {
+      if (!students.length) onNotify('Belum ada siswa untuk dibagi ke tim.')
       return
     }
-    const shuffledTeams = [...classStudents].map(
-      () => TEAM_NAMES[Math.floor(Math.random() * TEAM_NAMES.length)],
-    )
-    setStudents((current) =>
-      current.map((student) => {
-        if (student.classId !== selectedClassId) return student
-        const index = classStudents.findIndex((item) => item.id === student.id)
-        return { ...student, tim: shuffledTeams[index] }
-      }),
-    )
-    onNotify('Siswa berhasil dibagi ke tim secara acak.')
+    setSaving(true)
+    try {
+      const updated = await acakTim(selectedClassId)
+      setStudents(Array.isArray(updated) ? updated : [])
+      onNotify('Siswa berhasil dibagi ke tim secara acak.')
+    } catch (err) {
+      onNotify(err.message || 'Gagal mengacak tim.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const importCsv = async (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || !selectedClass) return
+    if (!file || !selectedClass || saving) return
 
     let lines
     try {
@@ -241,41 +408,66 @@ export function KelasPage({ onNavigate, onNotify }) {
       onNotify('File CSV tidak dapat dibaca.')
       return
     }
-    const imported = lines.slice(1)
+    const parsed = lines
+      .slice(1)
       .map((line, index) => {
         const [nama, nis] = line.split(',').map((value) => value.trim())
         return { nama, nis, index }
       })
       .filter((student) => student.nama && student.nis)
 
-    if (!imported.length) {
+    if (!parsed.length) {
       onNotify('CSV kosong atau formatnya tidak valid. Gunakan kolom Nama,NIS.')
       return
     }
 
-    setStudents((current) => [
-      ...current,
-      ...imported.map((student) => ({
-        id: `csv-${Date.now()}-${student.index}`,
-        classId: selectedClassId,
-        nama: student.nama,
-        nis: student.nis,
-        tim: TEAM_NAMES[(classStudents.length + student.index) % TEAM_NAMES.length],
-        akun: 'Belum login',
-      })),
-    ])
-    onNotify(`${imported.length} siswa berhasil diimpor.`)
+    const existingNis = new Set(students.map((s) => String(s.nis)))
+    let added = 0
+    let skipped = 0
+    setSaving(true)
+    try {
+      for (const item of parsed) {
+        if (existingNis.has(item.nis)) {
+          skipped += 1
+          continue
+        }
+        try {
+          await tambahSiswa(selectedClass.id, {
+            nama: item.nama,
+            nis: item.nis,
+            timDefault: TEAM_OPTIONS[(students.length + added) % 4].code,
+          })
+          existingNis.add(item.nis)
+          added += 1
+        } catch {
+          skipped += 1
+        }
+      }
+      await muatKelas(selectedClass.id)
+      await muatSiswa(selectedClass.id)
+      onClassesChanged?.()
+      onNotify(
+        skipped > 0
+          ? `${added} siswa diimpor, ${skipped} dilewati (duplikat/tidak valid).`
+          : `${added} siswa berhasil diimpor.`,
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (editor) {
     const isClassForm = editor.type === 'class'
     const isStudentForm = editor.type === 'student'
-    const isDeletePage = editor.type === 'delete-student'
+    const isDeleteStudent = editor.type === 'delete-student'
+    const isDeleteClass = editor.type === 'delete-class'
     const title = isClassForm
       ? `${editor.mode === 'edit' ? 'Edit' : 'Tambah'} kelas`
-      : isDeletePage
-        ? 'Hapus siswa'
-        : `${editor.mode === 'edit' ? 'Edit' : 'Tambah'} siswa`
+      : isDeleteClass
+        ? 'Hapus kelas'
+        : isDeleteStudent
+          ? 'Hapus siswa'
+          : `${editor.mode === 'edit' ? 'Edit' : 'Tambah'} siswa`
 
     return (
       <div className="page-container kelas-page kelas-editor-page">
@@ -287,10 +479,12 @@ export function KelasPage({ onNavigate, onNotify }) {
             <h1 className="page-title">{title}</h1>
             <span className="kelas-editor-subtitle">
               {isClassForm
-                ? 'Atur informasi kelas untuk daftar kelas Anda.'
-                : isDeletePage
-                  ? 'Periksa kembali siswa yang akan dihapus dari daftar kelas.'
-                  : 'Lengkapi informasi siswa dan tentukan kelasnya.'}
+                ? 'Atur informasi kelas yang tersimpan di database.'
+                : isDeleteClass
+                  ? 'Periksa kembali jumlah siswa dan sesi sebelum menghapus kelas.'
+                  : isDeleteStudent
+                    ? 'Periksa kembali siswa yang akan dihapus dari kelas.'
+                    : 'Lengkapi informasi siswa dan tentukan tim defaultnya.'}
             </span>
           </div>
         </div>
@@ -298,23 +492,39 @@ export function KelasPage({ onNavigate, onNotify }) {
         {isClassForm && (
           <form className="form-card kelas-editor-card" onSubmit={saveClass} noValidate>
             <h2 className="form-card-title"><Users size={17} /> Informasi kelas</h2>
-            <div className="field-group">
-              <label className="field-label" htmlFor="class-name">Nama kelas</label>
-              <input
-                id="class-name"
-                name="nama"
-                className="field-input"
-                placeholder="Contoh: XI IPA 2"
-                value={formValues.nama}
-                onChange={updateFormField}
-                autoFocus
-              />
+            <div className="kelas-editor-fields">
+              <div className="field-group">
+                <label className="field-label" htmlFor="class-name">Nama kelas *</label>
+                <input
+                  id="class-name"
+                  name="nama"
+                  className="field-input"
+                  required
+                  aria-invalid={Boolean(formError && !formValues.nama.trim())}
+                  style={formError && !formValues.nama.trim() ? { borderColor: 'var(--pink-500)' } : undefined}
+                  placeholder="Contoh: XI IPA 2"
+                  value={formValues.nama}
+                  onChange={updateFormField}
+                  autoFocus
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="class-year">Tahun ajaran (opsional)</label>
+                <input
+                  id="class-year"
+                  name="tahunAjaran"
+                  className="field-input"
+                  placeholder="Contoh: 2026/2027"
+                  value={formValues.tahunAjaran}
+                  onChange={updateFormField}
+                />
+              </div>
             </div>
             {formError && <p className="kelas-form-error" role="alert">{formError}</p>}
             <div className="kelas-editor-actions">
-              <button type="button" className="btn-outline" onClick={() => setEditor(null)}>Batal</button>
-              <button type="submit" className="btn-primary-blue">
-                {editor.mode === 'edit' ? 'Simpan perubahan' : 'Tambah kelas'}
+              <button type="button" className="btn-outline" onClick={() => setEditor(null)} disabled={saving}>Batal</button>
+              <button type="submit" className="btn-primary-blue" disabled={saving}>
+                {saving ? 'Menyimpan...' : editor.mode === 'edit' ? 'Simpan perubahan' : 'Tambah kelas'}
               </button>
             </div>
           </form>
@@ -325,11 +535,12 @@ export function KelasPage({ onNavigate, onNotify }) {
             <h2 className="form-card-title"><Users size={17} /> Informasi siswa</h2>
             <div className="kelas-editor-fields">
               <div className="field-group">
-                <label className="field-label" htmlFor="student-name">Nama siswa</label>
+                <label className="field-label" htmlFor="student-name">Nama siswa *</label>
                 <input
                   id="student-name"
                   name="nama"
                   className="field-input"
+                  required
                   placeholder="Masukkan nama lengkap"
                   value={formValues.nama}
                   onChange={updateFormField}
@@ -337,24 +548,26 @@ export function KelasPage({ onNavigate, onNotify }) {
                 />
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="student-nis">NIS</label>
+                <label className="field-label" htmlFor="student-nis">NIS *</label>
                 <input
                   id="student-nis"
                   name="nis"
                   className="field-input"
+                  required
                   placeholder="Masukkan NIS"
                   value={formValues.nis}
                   onChange={updateFormField}
                 />
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="student-class">Kelas</label>
+                <label className="field-label" htmlFor="student-class">Kelas *</label>
                 <select
                   id="student-class"
                   name="classId"
                   className="field-select"
                   value={formValues.classId}
                   onChange={updateFormField}
+                  disabled={editor.mode === 'edit'}
                 >
                   <option value="">Pilih kelas</option>
                   {classes.map((kelas) => (
@@ -363,41 +576,62 @@ export function KelasPage({ onNavigate, onNotify }) {
                 </select>
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="student-team">Tim default</label>
+                <label className="field-label" htmlFor="student-team">Tim default *</label>
                 <select
                   id="student-team"
-                  name="tim"
+                  name="timDefault"
                   className="field-select"
-                  value={formValues.tim}
+                  value={formValues.timDefault}
                   onChange={updateFormField}
                 >
-                  <option value="">Pilih tim</option>
-                  {TEAM_NAMES.map((team) => (
-                    <option key={team} value={team}>{team}</option>
+                  {TEAM_OPTIONS.map((team) => (
+                    <option key={team.code} value={team.code}>{team.label} (Tim {team.code})</option>
                   ))}
                 </select>
               </div>
             </div>
             {formError && <p className="kelas-form-error" role="alert">{formError}</p>}
             <div className="kelas-editor-actions">
-              <button type="button" className="btn-outline" onClick={() => setEditor(null)}>Batal</button>
-              <button type="submit" className="btn-primary-blue">
-                {editor.mode === 'edit' ? 'Simpan perubahan' : 'Tambah siswa'}
+              <button type="button" className="btn-outline" onClick={() => setEditor(null)} disabled={saving}>Batal</button>
+              <button type="submit" className="btn-primary-blue" disabled={saving}>
+                {saving ? 'Menyimpan...' : editor.mode === 'edit' ? 'Simpan perubahan' : 'Tambah siswa'}
               </button>
             </div>
           </form>
         )}
 
-        {isDeletePage && (
+        {isDeleteStudent && (
           <div className="form-card kelas-editor-card">
             <h2 className="form-card-title"><Trash2 size={17} /> Konfirmasi penghapusan</h2>
             <p className="kelas-delete-copy">
               Hapus <strong>{editor.studentName}</strong> dari kelas ini? Tindakan ini tidak dapat dibatalkan.
             </p>
+            {formError && <p className="kelas-form-error" role="alert">{formError}</p>}
             <div className="kelas-editor-actions">
-              <button type="button" className="btn-outline" onClick={() => setEditor(null)}>Batal</button>
-              <button type="button" className="kelas-confirm-delete" onClick={confirmDeleteStudent}>
-                Hapus siswa
+              <button type="button" className="btn-outline" onClick={() => setEditor(null)} disabled={saving}>Batal</button>
+              <button type="button" className="kelas-confirm-delete" onClick={confirmDeleteStudent} disabled={saving}>
+                {saving ? 'Menghapus...' : 'Hapus siswa'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isDeleteClass && selectedClass && (
+          <div className="form-card kelas-editor-card">
+            <h2 className="form-card-title"><Trash2 size={17} /> Konfirmasi hapus kelas</h2>
+            <p className="kelas-delete-copy">
+              Hapus kelas <strong>{selectedClass.nama}</strong>?
+              {students.length > 0 && (
+                <>
+                  {' '}Peringatan: kelas ini masih berisi <strong>{students.length} siswa</strong>. Server akan menolak penghapusan sampai semua siswa dihapus terlebih dahulu.
+                </>
+              )}
+            </p>
+            {formError && <p className="kelas-form-error" role="alert">{formError}</p>}
+            <div className="kelas-editor-actions">
+              <button type="button" className="btn-outline" onClick={() => setEditor(null)} disabled={saving}>Batal</button>
+              <button type="button" className="kelas-confirm-delete" onClick={confirmDeleteClass} disabled={saving}>
+                {saving ? 'Menghapus...' : 'Hapus kelas'}
               </button>
             </div>
           </div>
@@ -413,6 +647,12 @@ export function KelasPage({ onNavigate, onNotify }) {
         <p>Siswa bergabung ke kelas dengan kode kelas. Tim default dipakai otomatis di Rebut Sawah.</p>
       </header>
 
+      {loadError && (
+        <div className="kelas-form-error" role="alert" style={{ marginBottom: 14 }}>
+          {loadError}
+        </div>
+      )}
+
       <div className="kelas-layout">
         <section className="kelas-list" aria-labelledby="kelas-saya-title">
           <div className="kelas-list-heading">
@@ -422,21 +662,32 @@ export function KelasPage({ onNavigate, onNotify }) {
             </button>
           </div>
           <div className="kelas-cards">
-            {classes.map((kelas) => (
-              <button
-                type="button"
-                key={kelas.id}
-                className={`kelas-card ${selectedClassId === kelas.id ? 'selected' : ''}`}
-                onClick={() => setSelectedClassId(kelas.id)}
-                aria-pressed={selectedClassId === kelas.id}
-              >
-                <span className="kelas-card-top">
-                  <strong>{kelas.nama}</strong>
-                  <small>{getStudentCount(kelas.id)} siswa</small>
-                </span>
-                <span className="kelas-code">Kode bergabung: <strong>{kelas.kode}</strong></span>
-              </button>
-            ))}
+            {loadingClasses ? (
+              <div className="siswa-empty-state">Memuat daftar kelas…</div>
+            ) : classes.length ? (
+              classes.map((kelas) => (
+                <button
+                  type="button"
+                  key={kelas.id}
+                  className={`kelas-card ${selectedClassId === kelas.id ? 'selected' : ''}`}
+                  onClick={() => {
+                    setSelectedClassId(kelas.id)
+                    setSearchStudent('')
+                  }}
+                  aria-pressed={selectedClassId === kelas.id}
+                >
+                  <span className="kelas-card-top">
+                    <strong>{kelas.nama}</strong>
+                    <small>{Number(kelas.jumlahSiswa ?? 0)} siswa</small>
+                  </span>
+                  <span className="kelas-code">
+                    Kode bergabung: <strong>{kelas.kodeGabung}</strong>
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="siswa-empty-state">Belum ada kelas.</div>
+            )}
           </div>
         </section>
 
@@ -446,21 +697,56 @@ export function KelasPage({ onNavigate, onNotify }) {
               <div className="siswa-panel-heading">
                 <div>
                   <h2>{selectedClass.nama}</h2>
-                  <p>Matematika · {classStudents.length} siswa · kode bergabung {selectedClass.kode}</p>
+                  <p>
+                    {selectedClass.tahunAjaran ? `${selectedClass.tahunAjaran} · ` : ''}
+                    {students.length} siswa · kode bergabung {selectedClass.kodeGabung}
+                  </p>
                 </div>
               </div>
               <div className="siswa-actions">
                 <button type="button" className="btn-outline" onClick={() => openClassForm('edit')}>Edit kelas</button>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => {
+                    setFormError('')
+                    setEditor({ type: 'delete-class', id: selectedClass.id })
+                  }}
+                >
+                  <Trash2 size={13} /> Hapus kelas
+                </button>
                 <label className="btn-outline siswa-import">
                   <Upload size={13} /> Impor CSV
-                  <input type="file" accept=".csv,text/csv" onChange={importCsv} />
+                  <input type="file" accept=".csv,text/csv" onChange={importCsv} disabled={saving} />
                 </label>
-                <button type="button" className="btn-outline" onClick={shuffleTeams}>
+                <button type="button" className="btn-outline" onClick={shuffleTeams} disabled={saving}>
                   <Shuffle size={13} /> Bagi tim acak
                 </button>
                 <button type="button" className="btn-primary-blue" onClick={() => openStudentForm('add')}>
                   <Plus size={13} /> Tambah siswa
                 </button>
+              </div>
+
+              <div style={{ position: 'relative', marginBottom: 14 }}>
+                <Search
+                  size={15}
+                  style={{
+                    position: 'absolute',
+                    left: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--text-soft)',
+                  }}
+                />
+                <input
+                  type="text"
+                  className="field-input"
+                  style={{ paddingLeft: 36 }}
+                  placeholder="Cari nama siswa atau NIS..."
+                  value={searchStudent}
+                  onChange={(e) => setSearchStudent(e.target.value)}
+                  aria-label="Cari siswa"
+                />
               </div>
 
               <div className="siswa-table-wrap">
@@ -476,29 +762,60 @@ export function KelasPage({ onNavigate, onNotify }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {classStudents.length ? classStudents.map((student, index) => (
-                      <tr key={student.id}>
-                        <td>{index + 1}</td>
-                        <td className="siswa-name">{student.nama}</td>
-                        <td>{student.nis}</td>
-                        <td><span className={`team-badge team-${student.tim.toLowerCase()}`}>{student.tim}</span></td>
-                        <td className={student.akun === 'Aktif' ? 'account-active' : 'account-pending'}>{student.akun}</td>
-                        <td>
-                          <div className="siswa-row-actions">
-                            <button type="button" className="student-edit-button" onClick={() => openStudentForm('edit', student)} aria-label={`Edit ${student.nama}`}>
-                              <Pencil size={13} />
-                            </button>
-                            <button type="button" className="student-delete-button" onClick={() => {
-                              setEditor({ type: 'delete-student', id: student.id, studentName: student.nama })
-                            }} aria-label={`Hapus ${student.nama}`}>
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )) : (
+                    {loadingStudents ? (
                       <tr>
-                        <td className="siswa-empty" colSpan="6">Belum ada data siswa di kelas ini.</td>
+                        <td className="siswa-empty" colSpan="6">Memuat daftar siswa…</td>
+                      </tr>
+                    ) : filteredStudents.length ? (
+                      filteredStudents.map((student, index) => {
+                        const teamLabel = getTeamLabel(student.timDefault)
+                        const isActive = student.statusAkun === 'aktif'
+                        return (
+                          <tr key={student.id}>
+                            <td>{index + 1}</td>
+                            <td className="siswa-name">{student.nama}</td>
+                            <td>{student.nis}</td>
+                            <td>
+                              <span className={`team-badge team-${teamLabel.toLowerCase()}`}>
+                                {teamLabel}
+                              </span>
+                            </td>
+                            <td className={isActive ? 'account-active' : 'account-pending'}>
+                              {isActive ? 'Aktif' : 'Belum login'}
+                            </td>
+                            <td>
+                              <div className="siswa-row-actions">
+                                <button
+                                  type="button"
+                                  className="student-edit-button"
+                                  onClick={() => openStudentForm('edit', student)}
+                                  aria-label={`Edit ${student.nama}`}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="student-delete-button"
+                                  onClick={() => {
+                                    setFormError('')
+                                    setEditor({ type: 'delete-student', id: student.id, studentName: student.nama })
+                                  }}
+                                  aria-label={`Hapus ${student.nama}`}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })
+                    ) : (
+                      <tr>
+                        <td className="siswa-empty" colSpan="6">
+                          {query
+                            ? 'Tidak ada siswa yang cocok dengan pencarian.'
+                            : 'Belum ada data siswa di kelas ini.'}
+                        </td>
                       </tr>
                     )}
                   </tbody>
